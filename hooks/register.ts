@@ -1,5 +1,6 @@
 import type { Register } from "claude-code";
 
+import { onRenderBand } from "./onRenderBand";
 import { onSessionCompact } from "./onSessionCompact";
 import { onSessionLoad } from "./onSessionLoad";
 import { onSessionMeasure } from "./onSessionMeasure";
@@ -16,4 +17,5 @@ export const register: Register = (on, options) => {
   onTurnStart(on);
   onTurnStep(on);
   onTurnComplete(on);
+  onRenderBand(on);
 };

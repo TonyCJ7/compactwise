@@ -33,6 +33,10 @@ export const timeLeftMs = (cache: MayBeNull<CacheReading>, now: number): MayBeNu
   return cache.expiresAt - now;
 };
 
+export const isNearExpiry = (lifetime: CacheLifetime, timeLeft: number): boolean => {
+  return timeLeft > 0 && timeLeft <= LIFETIME_MS[lifetime] * EXPIRY_NOTICE_SHARE;
+};
+
 export const cacheNotice = ({ cache, now, tokens, price }: CacheNoticeInput): MayBeUndefined<Note> => {
   const timeLeft = timeLeftMs(cache, now);
 
@@ -57,7 +61,7 @@ export const cacheNotice = ({ cache, now, tokens, price }: CacheNoticeInput): Ma
     };
   }
 
-  if (timeLeft <= LIFETIME_MS[lifetime] * EXPIRY_NOTICE_SHARE) {
+  if (isNearExpiry(lifetime, timeLeft)) {
     return {
       level: LEVELS.NEAR,
       text: `Cache expires in about ${formatMinutes(timeLeft)}. After that ${rebuild}.`,

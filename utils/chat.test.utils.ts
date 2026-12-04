@@ -31,7 +31,7 @@ export const fakeChat = (on: On, chat: FakeChat): void => {
 
     return { messages: SUMMARY };
   });
-  on("clock.now", () => ({ value: FAKE_SESSION.now }));
+  on("clock.now", () => ({ value: chat.now ?? FAKE_SESSION.now }));
   on("clock.every", () => ({ deny: "no timers in this test" }));
   on("state.get", { plugin: "compactwise" }, async (_, e, next) => {
     const stored = await next(e);

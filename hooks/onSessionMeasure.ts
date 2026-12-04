@@ -1,6 +1,6 @@
 import type { On } from "claude-code";
 
-import { setCache, updateContext } from "../state/chat.state";
+import { setCache, setNow, updateContext } from "../state/chat.state";
 import { toCacheReading } from "../utils/cache.utils";
 
 export function onSessionMeasure(on: On): void {
@@ -15,6 +15,7 @@ export function onSessionMeasure(on: On): void {
 
     if (e.changed.includes("promptCache")) {
       await setCache($, toCacheReading(e.promptCache));
+      await setNow($, await $.clock.now());
     }
 
     return next(e);

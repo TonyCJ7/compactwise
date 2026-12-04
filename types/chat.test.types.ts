@@ -10,6 +10,7 @@ export type FakeChat = {
   tokens: number;
   writtenTokens?: number;
   isCompactSkipped?: boolean;
+  now?: number;
   keptBefore: UnknownRecord;
   kept: Record<string, WrittenValue>;
 };

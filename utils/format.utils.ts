@@ -26,8 +26,16 @@ export const formatDollars = (dollars: number): string => {
   return `$${dollars.toFixed(2)}`;
 };
 
+const wholeMinutesOf = (ms: number): number => {
+  return Math.max(1, Math.round(ms / MINUTE_MS));
+};
+
 export const formatMinutes = (ms: number): string => {
-  return `${Math.max(1, Math.round(ms / MINUTE_MS))} min`;
+  return `${wholeMinutesOf(ms)} min`;
+};
+
+export const formatShortMinutes = (ms: number): string => {
+  return `${wholeMinutesOf(ms)}m`;
 };
 
 export const percentOf = (tokens: number, window: number): number => {

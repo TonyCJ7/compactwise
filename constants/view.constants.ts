@@ -1,3 +1,5 @@
+import type { RenderSurface } from "claude-code";
+
 import { MINUTE_MS } from "./cache.constants";
 
 export const LEVELS = {
@@ -28,3 +30,30 @@ export const PROMPT_PREVIEW_CHARACTERS = 60;
 export const SMALLEST_SHOWN_DOLLARS = 0.01;
 
 export const TICK_MS = MINUTE_MS;
+
+export const TERMINAL_BAR_TRACK = "subtle";
+
+export const TERMINAL_BAR_COLUMNS = 30;
+
+export const TERMINAL_BAR_FULL_CELL = "█";
+
+// The cell that ends the fill, by how many eighths of it are filled: none to seven.
+export const TERMINAL_BAR_PART_CELLS = [" ", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+
+export const BAR_TRACK_FILL = "#808080";
+
+export const BAR_TRACK_OPACITY = 0.3;
+
+export const BAR_HEIGHT_PX = 6;
+
+export const BAR_BASE_COLUMNS = 24;
+
+export const BAR_RADIUS = 3;
+
+export const BAR_MAX_WIDTH_PX = 4000;
+
+export const BAR_VIEW_WIDTH = 600;
+
+export const SURFACES = {
+  TERMINAL: "terminal",
+} as const satisfies Record<string, RenderSurface>;

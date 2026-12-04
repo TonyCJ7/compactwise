@@ -1,10 +1,10 @@
 import { expect, test } from "claude-code/testing";
 
 import { LEVELS } from "../../constants/view.constants";
-import { MINUTE_MS } from "../../constants/cache.constants";
+import { LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import type { CacheReading, ModelPrice } from "../../types/state.types";
-import { cacheNotice, lifetimeOf, timeLeftMs, toCacheReading } from "../cache.utils";
+import { cacheNotice, isNearExpiry, lifetimeOf, timeLeftMs, toCacheReading } from "../cache.utils";
 
 const NOW = 5000000000;
 const TOKENS = 300000;
@@ -144,4 +144,16 @@ test("there is no notice, near or past, when the rebuild costs less than one cen
   expect(cacheNotice({ cache: pastExpiry, now: NOW, tokens: 5000, price: dollarPerMillion })?.level).toBe(LEVELS.PAST);
   expect(cacheNotice({ cache: nearExpiry, now: NOW, tokens: 4999, price: dollarPerMillion })).toBeUndefined();
   expect(cacheNotice({ cache: pastExpiry, now: NOW, tokens: 4999, price: dollarPerMillion })).toBeUndefined();
+});
+
+test("a cache is near expiry from one sixth of its lifetime left until it expires", () => {
+  const hourSixth = LIFETIME_MS[CACHE_LIFETIMES.ONE_HOUR] / 6;
+  const fiveMinuteSixth = LIFETIME_MS[CACHE_LIFETIMES.FIVE_MINUTES] / 6;
+
+  expect(isNearExpiry(CACHE_LIFETIMES.ONE_HOUR, hourSixth)).toBe(true);
+  expect(isNearExpiry(CACHE_LIFETIMES.ONE_HOUR, hourSixth + 1)).toBe(false);
+  expect(isNearExpiry(CACHE_LIFETIMES.FIVE_MINUTES, fiveMinuteSixth)).toBe(true);
+  expect(isNearExpiry(CACHE_LIFETIMES.FIVE_MINUTES, fiveMinuteSixth + 1)).toBe(false);
+  expect(isNearExpiry(CACHE_LIFETIMES.ONE_HOUR, 1)).toBe(true);
+  expect(isNearExpiry(CACHE_LIFETIMES.ONE_HOUR, 0)).toBe(false);
 });

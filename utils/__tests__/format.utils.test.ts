@@ -1,7 +1,15 @@
 import { expect, test } from "claude-code/testing";
 
 import { PROMPT_PREVIEW_CHARACTERS } from "../../constants/view.constants";
-import { formatDollars, formatMinutes, formatTokens, percentOf, previewOf, typedTextOf } from "../format.utils";
+import {
+  formatDollars,
+  formatMinutes,
+  formatShortMinutes,
+  formatTokens,
+  percentOf,
+  previewOf,
+  typedTextOf,
+} from "../format.utils";
 
 const SELECTION_BLOCK = "<ide_selection>The user selected the lines 3 to 5 from /made/up/folder/file.ts:\n"
   + "const total = 1;\nreturn total;\n\nThis may or may not be related to the current task.</ide_selection>\n";
@@ -47,6 +55,14 @@ test("minutes are whole and at least one", () => {
   expect(formatMinutes(90000)).toBe("2 min");
   expect(formatMinutes(1)).toBe("1 min");
   expect(formatMinutes(0)).toBe("1 min");
+});
+
+test("short minutes are whole, at least one, and end in m", () => {
+  expect(formatShortMinutes(2520000)).toBe("42m");
+  expect(formatShortMinutes(89999)).toBe("1m");
+  expect(formatShortMinutes(90000)).toBe("2m");
+  expect(formatShortMinutes(1)).toBe("1m");
+  expect(formatShortMinutes(0)).toBe("1m");
 });
 
 test("the share of the window is a whole percent, and zero when there is no window", () => {
