@@ -1,0 +1,80 @@
+import { expect, test } from "claude-code/testing";
+
+import { PROMPT_PREVIEW_CHARACTERS } from "../../constants/view.constants";
+import { formatDollars, formatMinutes, formatTokens, percentOf, previewOf, typedTextOf } from "../format.utils";
+
+const SELECTION_BLOCK = "<ide_selection>The user selected the lines 3 to 5 from /made/up/folder/file.ts:\n"
+  + "const total = 1;\nreturn total;\n\nThis may or may not be related to the current task.</ide_selection>\n";
+const OPENED_FILE_BLOCK = "<ide_opened_file>The user opened the file /made/up/folder/other.ts in the IDE. "
+  + "This may or may not be related to the current task.</ide_opened_file>\n";
+const TYPED = "Fix the loop in the parser";
+
+test("the typed text loses the editor's blocks in front of it", () => {
+  expect(typedTextOf(`${SELECTION_BLOCK}${TYPED}`)).toBe(TYPED);
+  expect(typedTextOf(`${OPENED_FILE_BLOCK}${SELECTION_BLOCK}${TYPED}`)).toBe(TYPED);
+  expect(typedTextOf(`${SELECTION_BLOCK}${OPENED_FILE_BLOCK}  ${TYPED}\n`)).toBe(TYPED);
+  expect(typedTextOf(TYPED)).toBe(TYPED);
+});
+
+test("the typed text keeps a block with no closing tag and a block after the typing", () => {
+  const unclosed = `<ide_selection>The user selected the lines 3 to 5 from /made/up/folder/file.ts:\n${TYPED}`;
+  const blockAfter = `${TYPED} <ide_selection>made up</ide_selection>`;
+
+  expect(typedTextOf(unclosed)).toBe(unclosed);
+  expect(typedTextOf(blockAfter)).toBe(blockAfter);
+  expect(typedTextOf(SELECTION_BLOCK)).toBe("");
+});
+
+test("tokens are shown short", () => {
+  expect(formatTokens(400000)).toBe("400K");
+  expect(formatTokens(1000000)).toBe("1M");
+  expect(formatTokens(1234567)).toBe("1.23M");
+  expect(formatTokens(999)).toBe("999");
+});
+
+test("dollars are shown to the cent, and a figure below one cent says so", () => {
+  expect(formatDollars(1.68)).toBe("$1.68");
+  expect(formatDollars(6.4)).toBe("$6.40");
+  expect(formatDollars(0.01)).toBe("$0.01");
+  expect(formatDollars(0.0099)).toBe("under $0.01");
+  expect(formatDollars(0.004)).toBe("under $0.01");
+  expect(formatDollars(0)).toBe("under $0.01");
+});
+
+test("minutes are whole and at least one", () => {
+  expect(formatMinutes(540000)).toBe("9 min");
+  expect(formatMinutes(89999)).toBe("1 min");
+  expect(formatMinutes(90000)).toBe("2 min");
+  expect(formatMinutes(1)).toBe("1 min");
+  expect(formatMinutes(0)).toBe("1 min");
+});
+
+test("the share of the window is a whole percent, and zero when there is no window", () => {
+  expect(percentOf(400000, 1000000)).toBe(40);
+  expect(percentOf(1200000, 1000000)).toBe(120);
+  expect(percentOf(0, 1000000)).toBe(0);
+  expect(percentOf(400000, 0)).toBe(0);
+});
+
+test("a preview joins white space, trims and keeps the first characters", () => {
+  const seventyLetters = "a".repeat(70);
+
+  expect(previewOf(seventyLetters)).toBe("a".repeat(PROMPT_PREVIEW_CHARACTERS));
+  expect(previewOf("  Fix\n\nthe \t loop  ")).toBe("Fix the loop");
+  expect(previewOf("     ")).toBe("");
+  expect(previewOf("\n\n\n")).toBe("");
+});
+
+test("a preview never cuts an emoji in half", () => {
+  const preview = previewOf(`${"a".repeat(PROMPT_PREVIEW_CHARACTERS - 1)}😀😀`);
+
+  expect(Array.from(preview)).toHaveLength(PROMPT_PREVIEW_CHARACTERS);
+  expect(preview).toEndWith("😀");
+});
+
+test("a preview counts a flag or an emoji with a skin tone as one character and keeps it whole", () => {
+  const letters = "a".repeat(PROMPT_PREVIEW_CHARACTERS - 1);
+
+  expect(previewOf(`${letters}🇯🇵🇯🇵`)).toBe(`${letters}🇯🇵`);
+  expect(previewOf(`${letters}👍🏽👍🏽`)).toBe(`${letters}👍🏽`);
+});
