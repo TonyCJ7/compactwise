@@ -1,0 +1,33 @@
+import { atom, read, update } from "claude-code";
+import type { EngineInterface } from "claude-code";
+
+import { EMPTY_TURN } from "../constants/prompt.constants";
+import type { PromptState } from "../types/snapshot.types";
+import type { PromptRecord } from "../types/state.types";
+import { toPrompts } from "../utils/kept.utils";
+
+const promptLog = atom({ plugin: "compactwise", key: "promptLog" } as const, []);
+const runningTurn = atom({ plugin: "compactwise", key: "runningTurn" } as const, EMPTY_TURN);
+
+export async function readPromptState($: EngineInterface): Promise<PromptState> {
+  return {
+    promptLog: toPrompts(await read($, promptLog)),
+    runningTurn: await read($, runningTurn),
+  };
+}
+
+export async function startRunningTurn($: EngineInterface, text: string): Promise<void> {
+  await update($, runningTurn, () => ({ ...EMPTY_TURN, text }));
+}
+
+export async function addRequestToRunningTurn($: EngineInterface, dollars: number): Promise<void> {
+  await update($, runningTurn, (turn) => ({
+    text: turn.text,
+    requests: turn.requests + 1,
+    dollars: turn.dollars + dollars,
+  }));
+}
+
+export async function setPromptLog($: EngineInterface, prompts: PromptRecord[]): Promise<void> {
+  await update($, promptLog, () => prompts, { lasts: "transcript" });
+}

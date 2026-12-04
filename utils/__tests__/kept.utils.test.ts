@@ -1,0 +1,108 @@
+import { expect, test } from "claude-code/testing";
+
+import { AGENT_TURN_PREFIXES } from "../../constants/prompt.constants";
+import { toCompactedSizes, toPrompts } from "../kept.utils";
+
+const TYPED_PROMPT = {
+  text: "Rename the parser's entry point",
+  requests: 3,
+  dollars: 0.25,
+};
+const SIZES = {
+  contextTokens: 100000,
+  writtenTokens: 75000,
+};
+
+test("a kept log that is not a list is an empty log", () => {
+  expect(toPrompts(undefined)).toEqual([]);
+  expect(toPrompts(null)).toEqual([]);
+  expect(toPrompts("a log")).toEqual([]);
+  expect(toPrompts(42)).toEqual([]);
+  expect(toPrompts({ 0: TYPED_PROMPT })).toEqual([]);
+});
+
+test("a valid kept log comes back equal", () => {
+  const log = [
+    TYPED_PROMPT,
+    {
+      text: "",
+      requests: 1,
+      dollars: 0,
+    },
+    {
+      text: AGENT_TURN_PREFIXES[0],
+      requests: 2,
+      dollars: 0.5,
+    },
+  ];
+
+  expect(toPrompts(log)).toEqual(log);
+});
+
+test("a prompt needs a whole request count of one or more", () => {
+  const withRequests = (requests: unknown) => ({
+    ...TYPED_PROMPT,
+    requests,
+  });
+
+  expect(toPrompts([withRequests(1)])).toEqual([withRequests(1)]);
+  expect(toPrompts([withRequests(0)])).toEqual([]);
+  expect(toPrompts([withRequests(-2)])).toEqual([]);
+  expect(toPrompts([withRequests(1.5)])).toEqual([]);
+  expect(toPrompts([withRequests(Number.NaN)])).toEqual([]);
+  expect(toPrompts([withRequests(Number.POSITIVE_INFINITY)])).toEqual([]);
+  expect(toPrompts([withRequests("3")])).toEqual([]);
+});
+
+test("a prompt needs dollars of zero or more", () => {
+  const withDollars = (dollars: unknown) => ({
+    ...TYPED_PROMPT,
+    dollars,
+  });
+  const { dollars: _dropped, ...noDollars } = TYPED_PROMPT;
+
+  expect(toPrompts([withDollars(0)])).toEqual([withDollars(0)]);
+  expect(toPrompts([withDollars(-0.01)])).toEqual([]);
+  expect(toPrompts([withDollars(Number.NaN)])).toEqual([]);
+  expect(toPrompts([withDollars("0.25")])).toEqual([]);
+  expect(toPrompts([noDollars])).toEqual([]);
+});
+
+test("a prompt needs a text, and only the broken prompts of a log are dropped", () => {
+  const noText = {
+    ...TYPED_PROMPT,
+    text: 7,
+  };
+  const zeroRequests = {
+    ...TYPED_PROMPT,
+    requests: 0,
+  };
+  const nextPrompt = {
+    ...TYPED_PROMPT,
+    text: "Now update the README",
+  };
+
+  expect(toPrompts([TYPED_PROMPT, noText, zeroRequests, "a prompt", null, nextPrompt])).toEqual([
+    TYPED_PROMPT,
+    nextPrompt,
+  ]);
+});
+
+test("compacted sizes that are not an object, or have a field missing or below zero, are no sizes", () => {
+  const zeroSizes = {
+    contextTokens: 0,
+    writtenTokens: 0,
+  };
+
+  expect(toCompactedSizes(SIZES)).toEqual(SIZES);
+  expect(toCompactedSizes(zeroSizes)).toEqual(zeroSizes);
+  expect(toCompactedSizes({ contextTokens: 100000 })).toBeNull();
+  expect(toCompactedSizes({ ...SIZES, writtenTokens: -1 })).toBeNull();
+  expect(toCompactedSizes({ ...SIZES, contextTokens: -1 })).toBeNull();
+  expect(toCompactedSizes({ ...SIZES, contextTokens: "100000" })).toBeNull();
+  expect(toCompactedSizes({ ...SIZES, contextTokens: Number.NaN })).toBeNull();
+  expect(toCompactedSizes("100000")).toBeNull();
+  expect(toCompactedSizes([SIZES])).toBeNull();
+  expect(toCompactedSizes(null)).toBeNull();
+  expect(toCompactedSizes(undefined)).toBeNull();
+});

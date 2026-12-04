@@ -1,0 +1,105 @@
+import type { On, SessionMessage } from "claude-code";
+import type { Engine } from "claude-code/testing";
+
+import type { FakeChat } from "../types/chat.test.types";
+
+export const FAKE_SESSION = {
+  now: 1000,
+  window: 1000000,
+} as const;
+
+export const SUMMARY: SessionMessage[] = [{ role: "user", text: "A made-up summary of the chat.", toolUses: [] }];
+
+// Each hook reads the chat object when it answers, so a test changes the size between prompts.
+export const fakeChat = (on: On, chat: FakeChat): void => {
+  on("session.start", (_, e) => ({ cwd: e.cwd }));
+  on("session.model", () => ({ value: chat.model }));
+  on("session.usage", () => ({
+    value: {
+      startedAt: 0,
+      context: {
+        window: FAKE_SESSION.window,
+        tokens: chat.tokens,
+      },
+      rateLimits: [],
+    },
+  }));
+  on("session.compact", () => {
+    if (chat.isCompactSkipped === true) {
+      return { skip: "made-up reason" };
+    }
+
+    return { messages: SUMMARY };
+  });
+  on("clock.now", () => ({ value: FAKE_SESSION.now }));
+  on("clock.every", () => ({ deny: "no timers in this test" }));
+  on("state.get", { plugin: "compactwise" }, async (_, e, next) => {
+    const stored = await next(e);
+
+    if (stored.deny !== undefined || !Object.hasOwn(chat.keptBefore, e.key)) {
+      return stored;
+    }
+
+    return {
+      value: {
+        ...stored.value,
+        value: chat.keptBefore[e.key],
+      },
+    };
+  });
+  on("state.set", { plugin: "compactwise" }, (_, e, next) => {
+    delete chat.keptBefore[e.key];
+    chat.kept[e.key] = {
+      value: e.value,
+      hasLasts: e.lasts === "transcript",
+    };
+
+    return next(e);
+  });
+  on("turn.start", (_, e) => ({ turnId: e.turnId }));
+  on("turn.complete", () => ({ text: "" }));
+  on("turn.step", async function* (_, e) {
+    const writtenTokens = chat.writtenTokens ?? 0;
+
+    return {
+      turnId: e.turnId,
+      index: e.index,
+      answer: "",
+      toolUses: [],
+      stopReason: "end_turn",
+      usage: {
+        model: chat.model,
+        input_tokens: 0,
+        output_tokens: 0,
+        cache_read_input_tokens: chat.tokens - writtenTokens,
+        cache_creation_input_tokens: writtenTokens,
+      },
+    };
+  });
+};
+
+export const sendRequest = async ($: Engine, turnId: string, index: number, agentId?: string): Promise<void> => {
+  const stream = $.turn.step({
+    turnId,
+    index,
+    model: "claude-fable-5-2",
+    messageCount: 1,
+    agentId,
+  });
+
+  for await (const chunk of stream) {
+    void chunk;
+  }
+
+  await stream.result;
+};
+
+export const sendPrompt = async ($: Engine, turnId: string, text = "go", requests = 1): Promise<void> => {
+  await $.turn.start({ turnId, text });
+
+  for (let index = 0; index < requests; index += 1) {
+    await sendRequest($, turnId, index);
+  }
+
+  await $.turn.complete({ turnId, answer: "", durationMs: 1, isAborted: false, reason: "answer" });
+};

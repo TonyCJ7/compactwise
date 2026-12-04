@@ -1,3 +1,5 @@
+import { MINUTE_MS } from "./cache.constants";
+
 export const LEVELS = {
   CALM: "calm",
   NOTE: "note",
@@ -24,3 +26,5 @@ export const TERMINAL_LEVEL_COLORS = {
 export const PROMPT_PREVIEW_CHARACTERS = 60;
 
 export const SMALLEST_SHOWN_DOLLARS = 0.01;
+
+export const TICK_MS = MINUTE_MS;

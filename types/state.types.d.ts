@@ -27,8 +27,36 @@ export type ExtraPrices = {
   unread: string[];
 };
 
+export type ModOptions = {
+  extraPrices: ExtraPrices;
+  keepsPromptText: boolean;
+};
+
+export type PromptRecord = {
+  text: string;
+  requests: number;
+  dollars: number;
+};
+
+export type CompactedSizes = {
+  contextTokens: number;
+  writtenTokens: number;
+};
+
 declare module "claude-code" {
   interface PluginState {
-    compactwise: {};
+    compactwise: {
+      context: ContextReading;
+      model: MayBeNull<string>;
+      fixedPartTokens: MayBeNull<number>;
+      cache: MayBeNull<CacheReading>;
+      now: number;
+      isTurnRunning: boolean;
+      compactedSizes: MayBeNull<CompactedSizes>;
+      isAwaitingCompactedSize: boolean;
+      promptLog: PromptRecord[];
+      runningTurn: PromptRecord;
+      options: ModOptions;
+    };
   }
 }

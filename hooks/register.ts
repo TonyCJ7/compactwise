@@ -1,3 +1,19 @@
 import type { Register } from "claude-code";
 
-export const register: Register = () => {};
+import { onSessionCompact } from "./onSessionCompact";
+import { onSessionLoad } from "./onSessionLoad";
+import { onSessionMeasure } from "./onSessionMeasure";
+import { onSessionStart } from "./onSessionStart";
+import { onTurnComplete } from "./onTurnComplete";
+import { onTurnStart } from "./onTurnStart";
+import { onTurnStep } from "./onTurnStep";
+
+export const register: Register = (on, options) => {
+  onSessionStart(on, options);
+  onSessionLoad(on, options);
+  onSessionMeasure(on);
+  onSessionCompact(on);
+  onTurnStart(on);
+  onTurnStep(on);
+  onTurnComplete(on);
+};

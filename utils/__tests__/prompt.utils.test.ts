@@ -1,0 +1,83 @@
+import { expect, test } from "claude-code/testing";
+
+import { expectDollars } from "../money.test.utils";
+import { agentMarkerOf, foldAgentTurns, isAgentTurn, runningTurnTextOf } from "../prompt.utils";
+
+const TYPED_TURN = {
+  text: "Rename the parser's entry point",
+  requests: 3,
+  dollars: 0.25,
+};
+const TASK_NOTICE_TURN = {
+  text: "<task-notification>The build in the background finished.</task-notification>",
+  requests: 2,
+  dollars: 0.5,
+};
+const AGENT_MESSAGE_TURN = {
+  text: "<agent-message from=\"made-up-agent\">The tests pass.</agent-message>",
+  requests: 4,
+  dollars: 0.125,
+};
+
+test("the marker of a turn is the agent prefix its text starts with", () => {
+  expect(agentMarkerOf(TASK_NOTICE_TURN.text)).toBe("<task-notification>");
+  expect(agentMarkerOf(AGENT_MESSAGE_TURN.text)).toBe("<agent-message");
+  expect(agentMarkerOf(TYPED_TURN.text)).toBeUndefined();
+  expect(agentMarkerOf(` ${TASK_NOTICE_TURN.text}`)).toBeUndefined();
+  expect(agentMarkerOf("")).toBeUndefined();
+});
+
+test("a turn an agent or a background task raised is an agent turn", () => {
+  expect(isAgentTurn(TASK_NOTICE_TURN.text)).toBe(true);
+  expect(isAgentTurn(AGENT_MESSAGE_TURN.text)).toBe(true);
+  expect(isAgentTurn(TYPED_TURN.text)).toBe(false);
+  expect(isAgentTurn(`Explain ${TASK_NOTICE_TURN.text}`)).toBe(false);
+});
+
+test("an agent's turn adds its requests and dollars to the prompt before it", () => {
+  const nextTyped = {
+    text: "Now update the README",
+    requests: 1,
+    dollars: 0.0625,
+  };
+
+  const prompts = foldAgentTurns([TYPED_TURN, TASK_NOTICE_TURN, nextTyped]);
+
+  expect(prompts.map((prompt) => prompt.text)).toEqual([TYPED_TURN.text, nextTyped.text]);
+  expect(prompts.map((prompt) => prompt.requests)).toEqual([5, 1]);
+  expectDollars(prompts[0]?.dollars ?? Number.NaN, 0.75);
+  expectDollars(prompts[1]?.dollars ?? Number.NaN, 0.0625);
+});
+
+test("several agent turns in a row all fold into the one prompt before them", () => {
+  const prompts = foldAgentTurns([TYPED_TURN, TASK_NOTICE_TURN, AGENT_MESSAGE_TURN]);
+
+  expect(prompts.map((prompt) => prompt.requests)).toEqual([9]);
+  expectDollars(prompts[0]?.dollars ?? Number.NaN, 0.875);
+});
+
+test("an agent's turn with no prompt before it stays as its own row", () => {
+  const prompts = foldAgentTurns([AGENT_MESSAGE_TURN, TYPED_TURN]);
+
+  expect(prompts).toEqual([AGENT_MESSAGE_TURN, TYPED_TURN]);
+});
+
+test("an empty list stays empty", () => {
+  expect(foldAgentTurns([])).toEqual([]);
+});
+
+test("with the text kept, a turn keeps the preview of what the person typed", () => {
+  const selection = "<ide_selection>The user selected line 3 of made-up.ts</ide_selection>\n";
+
+  expect(runningTurnTextOf(`${selection}${TYPED_TURN.text}`, true)).toBe(TYPED_TURN.text);
+  expect(runningTurnTextOf("a".repeat(70), true)).toBe("a".repeat(60));
+  expect(runningTurnTextOf(TASK_NOTICE_TURN.text, true)).toBe(TASK_NOTICE_TURN.text.slice(0, 60));
+});
+
+test("without the text, only an agent's marker is kept, so its turn still folds", () => {
+  expect(runningTurnTextOf(TYPED_TURN.text, false)).toBe("");
+  expect(runningTurnTextOf(`Explain ${TASK_NOTICE_TURN.text}`, false)).toBe("");
+  expect(runningTurnTextOf(TASK_NOTICE_TURN.text, false)).toBe("<task-notification>");
+  expect(runningTurnTextOf(AGENT_MESSAGE_TURN.text, false)).toBe("<agent-message");
+  expect(isAgentTurn(runningTurnTextOf(TASK_NOTICE_TURN.text, false))).toBe(true);
+});
