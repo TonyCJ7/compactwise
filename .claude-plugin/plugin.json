@@ -1,0 +1,25 @@
+{
+  "name": "compactwise",
+  "version": "0.0.1",
+  "description": "Shows what an old chat costs on every request, and compacts it when that pays.",
+  "author": {
+    "name": "TonyCJ7"
+  },
+  "license": "MIT",
+  "keywords": ["context", "compact", "cost", "prompt cache"],
+  "types": "./types/state.types.d.ts",
+  "userConfig": {
+    "keepPromptText": {
+      "type": "boolean",
+      "title": "Keep the first words of each prompt",
+      "description": "Saves the first 60 characters of each prompt on this computer, so the list of prompts can show them. Turn off to save only the counts.",
+      "default": true
+    },
+    "prices": {
+      "type": "string",
+      "title": "Extra model prices",
+      "description": "Prices for models the mod does not know, or to replace a listed price. Dollars per million tokens, written model=input/output/cacheRead and separated by commas. Example: my-model=3/15/0.3",
+      "default": ""
+    }
+  }
+}

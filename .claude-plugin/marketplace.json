@@ -1,0 +1,6 @@
+{
+  "name": "compactwise",
+  "description": "Shows what an old chat costs on every request, and compacts it when that pays.",
+  "owner": { "name": "TonyCJ7" },
+  "plugins": [{ "name": "compactwise", "source": "./" }]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "compactwise",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Development scripts for the compactwise mod. The mod itself has no dependencies.",
+  "scripts": {
+    "check": "tsc -p .",
+    "test": "claude plugin test .",
+    "validate": "claude plugin validate . --profile directory"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.0"
+  }
+}
