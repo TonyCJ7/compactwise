@@ -7,6 +7,7 @@ export const snapshotAt = (tokens: number, change: Partial<Snapshot> = {}): Snap
       tokens,
       window: FAKE_SESSION.window,
       isEstimated: false,
+      autoCompact: null,
     },
     model: "claude-fable-5-2",
     fixedPartTokens: null,
@@ -17,6 +18,7 @@ export const snapshotAt = (tokens: number, change: Partial<Snapshot> = {}): Snap
     compactedSizes: null,
     isAwaitingCompactedSize: false,
     carriedDollars: 0,
+    isCompacting: false,
     promptLog: [],
     runningTurn: {
       text: "",

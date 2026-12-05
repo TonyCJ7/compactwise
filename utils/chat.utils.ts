@@ -15,7 +15,7 @@ import { setRecentRequestCounts } from "../state/prompt.state";
 import { setOptions } from "../state/setting.state";
 import type { MayBeUndefined } from "../types/common.types";
 import type { ModOptions } from "../types/state.types";
-import { fixedPartOf } from "./budget.utils";
+import { fixedPartOf, toAutoCompactReading } from "./budget.utils";
 import { toCacheReading } from "./cache.utils";
 import { readExtraPrices } from "./price.utils";
 import { readRecentList } from "./store.utils";
@@ -47,7 +47,14 @@ async function writeSize($: EngineInterface, context: SessionContextUsage): Prom
     });
   }
 
+  await updateContext($, { autoCompact: toAutoCompactReading(context.breakdown) });
   await setFixedPartTokens($, fixedPartOf(context.breakdown));
+}
+
+export async function refreshAutoCompact($: EngineInterface): Promise<void> {
+  const { context } = await $.session.usage(QUICK_BREAKDOWN);
+
+  await updateContext($, { autoCompact: toAutoCompactReading(context.breakdown) });
 }
 
 export async function refreshEstimatedSize($: EngineInterface): Promise<void> {

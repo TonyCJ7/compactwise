@@ -2,22 +2,65 @@ import { expect, test } from "claude-code/testing";
 
 import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
-import { LEVELS } from "../../constants/view.constants";
+import {
+  BAND_ACTIONS,
+  COMPACT_NOW_LABEL,
+  COMPACTING_TEXT,
+  LEVELS,
+  NO_PROMPT_TEXT,
+} from "../../constants/view.constants";
 import type { Snapshot } from "../../types/snapshot.types";
-import type { CacheLifetime, CacheReading } from "../../types/state.types";
+import type { AutoCompactReading, CacheLifetime, CacheReading, ContextReading } from "../../types/state.types";
 import { snapshotAt } from "../snapshot.test.utils";
-import { readBandView } from "../view.utils";
+import { readBandView, readDetailsView } from "../view.utils";
 
 const NOW = 5000000000;
 const WINDOW = 1000000;
 const LARGE_CONTEXT = 400000;
 const REBUILD = "the next prompt rebuilds all 400K, an estimated $6.40 at list price";
+const COMPACTED_SIZES = {
+  contextTokens: 100000,
+  writtenTokens: 75000,
+};
+const AUTO_COMPACT_AT_967K: AutoCompactReading = {
+  atTokens: 967000,
+  windowTokens: WINDOW,
+};
+const AUTO_COMPACT_AT_367K: AutoCompactReading = {
+  atTokens: 367000,
+  windowTokens: 400000,
+};
+const LARGE_PROMPT_SIZE_20 = [20, 20, 20, 20, 20];
+const COMPACT_NOW_BUTTON = {
+  action: BAND_ACTIONS.COMPACT_NOW,
+  label: COMPACT_NOW_LABEL,
+};
 
 const chatAt = (tokens: number, change: Partial<Snapshot> = {}): Snapshot => {
   return snapshotAt(tokens, {
     now: NOW,
     ...change,
   });
+};
+
+const budgetChatAt = (tokens: number, change: Partial<Snapshot> = {}): Snapshot => {
+  return chatAt(tokens, {
+    compactedSizes: COMPACTED_SIZES,
+    ...change,
+  });
+};
+
+const contextWith = (tokens: number, autoCompact: AutoCompactReading): ContextReading => {
+  return {
+    tokens,
+    window: WINDOW,
+    isEstimated: false,
+    autoCompact,
+  };
+};
+
+const textsOf = (snapshot: Snapshot): string[] => {
+  return (readBandView(snapshot, false)?.notices ?? []).map((notice) => notice.text);
 };
 
 const cacheEndingIn = (timeLeft: number, lifetime: CacheLifetime = CACHE_LIFETIMES.ONE_HOUR): CacheReading => {
@@ -43,6 +86,9 @@ test("a chat that needs no attention is one calm row", () => {
       level: LEVELS.NOTE,
       text: "$0.08/req",
     },
+    budget: null,
+    overspend: null,
+    buttons: [],
     notices: [],
   });
 });
@@ -53,6 +99,7 @@ test("the band is not drawn while the window is unknown", () => {
       tokens: LARGE_CONTEXT,
       window: 0,
       isEstimated: false,
+      autoCompact: null,
     },
   });
 
@@ -184,7 +231,7 @@ test("extra prices that cannot be read are named", () => {
   ]);
 });
 
-test("the band is red and says auto-compact is close from the size that reads 90%", () => {
+test("with auto-compact off the band is red and says how full the context is from the size that reads 90%", () => {
   const belowNinety = readBandView(chatAt(894999), false);
   const atNinety = readBandView(chatAt(895000), false);
 
@@ -196,7 +243,7 @@ test("the band is red and says auto-compact is close from the size that reads 90
   expect(atNinety?.notices).toEqual([
     {
       level: LEVELS.PAST,
-      text: "Context is 90% full. Auto-compact is close.",
+      text: "Context is 90% full.",
     },
   ]);
 });
@@ -207,6 +254,7 @@ test("a size that is an estimate is marked in the figure and not in the cost", (
       tokens: 60200,
       window: WINDOW,
       isEstimated: true,
+      autoCompact: null,
     },
   });
   const view = readBandView(estimated, false);
@@ -242,4 +290,321 @@ test("a cache time carried over from before a resume is marked until this proces
       text: `Cache expired 3 days ago: ${REBUILD}.`,
     },
   ]);
+});
+
+test("the budget part counts the requests left, green above the large prompt size and yellow at or below it", () => {
+  const calm = readBandView(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 0.6 }), false);
+  const near = readBandView(budgetChatAt(LARGE_CONTEXT, {
+    carriedDollars: 0.6,
+    recentRequestCounts: LARGE_PROMPT_SIZE_20,
+  }), false);
+  const lastRequest = readBandView(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.62 }), false);
+
+  expect(calm?.budget).toEqual({
+    level: LEVELS.CALM,
+    text: "18 requests left",
+  });
+  expect(calm?.level).toBe(LEVELS.CALM);
+  expect(calm?.overspend).toBeNull();
+  expect(calm?.buttons).toEqual([]);
+  expect(near?.budget).toEqual({
+    level: LEVELS.NEAR,
+    text: "18 requests left",
+  });
+  expect(near?.level).toBe(LEVELS.NEAR);
+  expect(lastRequest?.budget?.text).toBe("1 request left");
+});
+
+test("an overspent chat is red, with the overspend and \"Compact now\" on the second row", () => {
+  const view = readBandView(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 2.52 }), false);
+
+  expect(view?.level).toBe(LEVELS.PAST);
+  expect(view?.budget).toBeNull();
+  expect(view?.overspend).toEqual({
+    level: LEVELS.PAST,
+    text: "overspent $0.84",
+  });
+  expect(view?.buttons).toEqual([COMPACT_NOW_BUTTON]);
+});
+
+test("\"Compact now\" is hidden while a turn runs, and the overspend stays", () => {
+  const view = readBandView(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 2.52 }), true);
+
+  expect(view?.overspend?.text).toBe("overspent $0.84");
+  expect(view?.buttons).toEqual([]);
+});
+
+test("while the mod compacts the budget part reads \"Compacting…\" and the second row is gone", () => {
+  const view = readBandView(budgetChatAt(LARGE_CONTEXT, {
+    carriedDollars: 2.52,
+    isCompacting: true,
+  }), false);
+
+  expect(view?.budget).toEqual({
+    level: LEVELS.NOTE,
+    text: COMPACTING_TEXT,
+  });
+  expect(view?.overspend).toBeNull();
+  expect(view?.buttons).toEqual([]);
+});
+
+test("there is no budget part without a budget, or when the chat is no bigger than a compacted chat", () => {
+  const cold: CacheReading = {
+    lifetime: CACHE_LIFETIMES.ONE_HOUR,
+    expiresAt: NOW - MINUTE_MS,
+    isWarm: false,
+  };
+
+  expect(readBandView(chatAt(LARGE_CONTEXT), false)?.budget).toBeNull();
+  expect(readBandView(budgetChatAt(LARGE_CONTEXT, { model: "made-up-model" }), false)?.budget).toBeNull();
+  expect(readBandView(budgetChatAt(100000), false)?.budget).toBeNull();
+  expect(readBandView(budgetChatAt(50000, { carriedDollars: 2.52 }), false)?.overspend).toBeNull();
+  expect(readBandView(budgetChatAt(LARGE_CONTEXT, { cache: cold }), false)?.budget?.text).toBe("28 requests left");
+});
+
+test("near auto-compact with requests left the note says how many requests auto-compact comes early", () => {
+  const view = readBandView(budgetChatAt(880000, {
+    context: contextWith(880000, AUTO_COMPACT_AT_967K),
+    compactedSizes: {
+      contextTokens: 500000,
+      writtenTokens: 75000,
+    },
+    carriedDollars: 0.37,
+  }), false);
+
+  expect(view?.notices).toEqual([
+    {
+      level: LEVELS.NEAR,
+      text: "Auto-compact is close. It runs 18 requests before a compact pays off.",
+    },
+  ]);
+  expect(view?.level).toBe(LEVELS.CALM);
+});
+
+test("an auto-compact window below the model's window asks to raise it", () => {
+  const context = contextWith(340000, AUTO_COMPACT_AT_367K);
+
+  expect(textsOf(budgetChatAt(340000, { context }))).toEqual([
+    "Auto-compact is close. It runs 34 requests before a compact pays off. Raise the auto-compact window to go on.",
+  ]);
+  expect(textsOf(budgetChatAt(340000, {
+    context,
+    carriedDollars: 2,
+  }))).toEqual([]);
+  expect(textsOf(chatAt(340000, { context }))).toEqual([]);
+});
+
+test("the auto-compact note starts at the size that reads 90% of the threshold", () => {
+  expect(textsOf(budgetChatAt(328464, { context: contextWith(328464, AUTO_COMPACT_AT_367K) }))).toEqual([]);
+  expect(textsOf(budgetChatAt(328465, { context: contextWith(328465, AUTO_COMPACT_AT_367K) }))).toHaveLength(1);
+});
+
+test("with auto-compact off a 90% full context is red and says nothing about auto-compact", () => {
+  const view = readBandView(budgetChatAt(900000, { carriedDollars: 0.6 }), false);
+
+  expect(view?.level).toBe(LEVELS.PAST);
+  expect(view?.notices).toEqual([
+    {
+      level: LEVELS.PAST,
+      text: "Context is 90% full.",
+    },
+  ]);
+  expect(JSON.stringify(view)).not.toContain("Auto-compact");
+});
+
+test("with auto-compact on a full context is red from the budget only", () => {
+  const context = contextWith(950000, AUTO_COMPACT_AT_967K);
+  const overspent = readBandView(budgetChatAt(950000, {
+    context,
+    carriedDollars: 2,
+  }), false);
+  const withBudget = readBandView(budgetChatAt(950000, { context }), false);
+
+  expect(overspent?.level).toBe(LEVELS.PAST);
+  expect(overspent?.notices).toEqual([]);
+  expect(withBudget?.level).toBe(LEVELS.NEAR);
+  expect(withBudget?.notices.map((notice) => notice.text)).toEqual([
+    "Auto-compact is close. It runs 10 requests before a compact pays off.",
+  ]);
+});
+
+test("a budget above $0 that pays for less than one request reads \"0 requests left\" in red with the button", () => {
+  const view = readBandView(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.65 }), false);
+
+  expect(view?.level).toBe(LEVELS.PAST);
+  expect(view?.budget).toEqual({
+    level: LEVELS.PAST,
+    text: "0 requests left",
+  });
+  expect(view?.overspend).toBeNull();
+  expect(JSON.stringify(view)).not.toContain("overspent");
+  expect(view?.buttons).toEqual([COMPACT_NOW_BUTTON]);
+});
+
+test("the details view gives the heading and the four rows with the test figures", () => {
+  const view = readDetailsView(budgetChatAt(LARGE_CONTEXT, {
+    cache: cacheEndingIn(42 * MINUTE_MS),
+    carriedDollars: 0.6,
+  }));
+
+  expect(view.heading).toBe("fable-5-2 · 1h cache");
+  expect(view.rows).toEqual([
+    {
+      label: "Cache",
+      text: "● warm, expires in 42 min · rebuild if cold $6.40",
+      level: LEVELS.CALM,
+    },
+    {
+      label: "Context",
+      text: "400K of 1M · 40%",
+      level: LEVELS.CALM,
+      share: 0.4,
+    },
+    {
+      label: "Now",
+      text: "$0.08 per request → $0.02 after a compact",
+      level: LEVELS.NOTE,
+    },
+    {
+      label: "Budget",
+      text: "18 requests left · a compact costs $1.68 · carried so far $0.60",
+      level: LEVELS.CALM,
+    },
+  ]);
+});
+
+test("the Budget row starts with the band's own budget text and takes the band's level", () => {
+  const budgetRowOf = (snapshot: Snapshot) => readDetailsView(snapshot).rows.find((row) => row.label === "Budget");
+
+  expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 2.52 }))).toEqual({
+    label: "Budget",
+    text: "overspent $0.84 · a compact costs $1.68 · carried so far $2.52",
+    level: LEVELS.PAST,
+  });
+  expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.65 }))).toEqual({
+    label: "Budget",
+    text: "0 requests left · a compact costs $1.68 · carried so far $1.65",
+    level: LEVELS.PAST,
+  });
+  expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, {
+    carriedDollars: 0.6,
+    recentRequestCounts: LARGE_PROMPT_SIZE_20,
+  }))?.level).toBe(LEVELS.NEAR);
+  expect(budgetRowOf(budgetChatAt(100000, { carriedDollars: 0.6 }))?.text).toBe(
+    "a compact costs $1.62 · carried so far $0.60",
+  );
+  expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, {
+    carriedDollars: 2.52,
+    isCompacting: true,
+  }))).toEqual({
+    label: "Budget",
+    text: COMPACTING_TEXT,
+    level: LEVELS.NOTE,
+  });
+});
+
+test("a chat no bigger than a compacted chat shows its price per request with no arrow", () => {
+  const nowRow = readDetailsView(budgetChatAt(100000)).rows.find((row) => row.label === "Now");
+
+  expect(nowRow?.text).toBe("$0.02 per request");
+});
+
+test("with no price the Now and Budget rows are left out, and the cache row names no rebuild cost", () => {
+  const view = readDetailsView(budgetChatAt(LARGE_CONTEXT, {
+    model: "made-up-model",
+    cache: cacheEndingIn(42 * MINUTE_MS),
+  }));
+
+  expect(view.heading).toBe("made-up-model · 1h cache");
+  expect(view.rows.map((row) => row.label)).toEqual(["Cache", "Context"]);
+  expect(view.rows[0]?.text).toBe("● warm, expires in 42 min");
+});
+
+test("with no cache reading the Cache row is left out and the heading names the model only", () => {
+  const view = readDetailsView(budgetChatAt(LARGE_CONTEXT));
+
+  expect(view.heading).toBe("fable-5-2");
+  expect(view.rows.map((row) => row.label)).toEqual(["Context", "Now", "Budget"]);
+  expect(readDetailsView(chatAt(LARGE_CONTEXT, { model: null })).heading).toBe("");
+});
+
+test("the Cache row of an expired cache, of a cache with no expiry and of a time carried from a resume", () => {
+  const cacheRowOf = (snapshot: Snapshot) => readDetailsView(snapshot).rows[0];
+  const noExpiry: CacheReading = {
+    lifetime: CACHE_LIFETIMES.ONE_HOUR,
+    expiresAt: null,
+    isWarm: true,
+  };
+
+  expect(cacheRowOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(-MINUTE_MS) }))).toEqual({
+    label: "Cache",
+    text: "● expired · the next prompt rebuilds it for $6.40",
+    level: LEVELS.PAST,
+  });
+  expect(cacheRowOf(chatAt(LARGE_CONTEXT, { cache: noExpiry }))?.text).toBe("● warm · rebuild if cold $6.40");
+  expect(cacheRowOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(9 * MINUTE_MS) }))?.level).toBe(LEVELS.NEAR);
+  expect(cacheRowOf(chatAt(LARGE_CONTEXT, {
+    cache: cacheEndingIn(12 * MINUTE_MS),
+    isCacheMeasured: false,
+  }))?.text).toBe("● warm, expires in ~12 min · rebuild if cold $6.40");
+});
+
+test("the prompts are listed newest first, and a prompt with no kept text says so", () => {
+  const view = readDetailsView(chatAt(LARGE_CONTEXT, {
+    promptLog: [
+      {
+        text: "add the option to",
+        requests: 9,
+        dollars: 0.84,
+      },
+      {
+        text: "",
+        requests: 6,
+        dollars: 0.51,
+      },
+      {
+        text: "refactor the price table",
+        requests: 14,
+        dollars: 1.32,
+      },
+    ],
+  }));
+
+  expect(view.prompts).toEqual([
+    {
+      serial: "3",
+      text: "refactor the price table",
+      isTyped: true,
+      requests: "14",
+      dollars: "$1.32",
+    },
+    {
+      serial: "2",
+      text: NO_PROMPT_TEXT,
+      isTyped: false,
+      requests: "6",
+      dollars: "$0.51",
+    },
+    {
+      serial: "1",
+      text: "add the option to",
+      isTyped: true,
+      requests: "9",
+      dollars: "$0.84",
+    },
+  ]);
+  expect(readDetailsView(chatAt(LARGE_CONTEXT)).prompts).toEqual([]);
+});
+
+test("while the window is unknown the details view has no rows", () => {
+  const unknownWindow = chatAt(LARGE_CONTEXT, {
+    context: {
+      tokens: LARGE_CONTEXT,
+      window: 0,
+      isEstimated: false,
+      autoCompact: null,
+    },
+  });
+
+  expect(readDetailsView(unknownWindow).rows).toEqual([]);
 });

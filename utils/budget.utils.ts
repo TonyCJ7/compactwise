@@ -18,7 +18,7 @@ import { LEVELS } from "../constants/view.constants";
 import type { Budget, CompactForecast } from "../types/budget.types";
 import type { MayBeUndefined } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
-import type { ContextReading, MayBeNull } from "../types/state.types";
+import type { AutoCompactReading, ContextReading, MayBeNull } from "../types/state.types";
 import type { Level } from "../types/view.types";
 import { lifetimeOf } from "./cache.utils";
 import { percentOf } from "./format.utils";
@@ -36,8 +36,31 @@ export const fixedPartOf = (breakdown: MayBeUndefined<SessionContextBreakdown>):
     .reduce((sum, row) => sum + row.tokens, 0);
 };
 
-export const isNearlyFull = ({ tokens, window }: ContextReading): boolean => {
-  return percentOf(tokens, window) >= FULL_PERCENT;
+export const toAutoCompactReading = (
+  breakdown: MayBeUndefined<SessionContextBreakdown>,
+): MayBeNull<AutoCompactReading> => {
+  if (breakdown === undefined || !breakdown.isAutoCompactEnabled) {
+    return null;
+  }
+
+  const threshold = breakdown.autoCompactThreshold;
+
+  if (threshold === undefined || !Number.isFinite(threshold) || threshold <= 0) {
+    return null;
+  }
+
+  return {
+    atTokens: threshold,
+    windowTokens: breakdown.rawMaxTokens,
+  };
+};
+
+export const isNearlyFull = ({ tokens, window, autoCompact }: ContextReading): boolean => {
+  return autoCompact === null && percentOf(tokens, window) >= FULL_PERCENT;
+};
+
+export const isNearAutoCompact = ({ tokens, autoCompact }: ContextReading): boolean => {
+  return autoCompact !== null && percentOf(tokens, autoCompact.atTokens) >= FULL_PERCENT;
 };
 
 export const sizeAfterCompact = ({ compactedSizes, fixedPartTokens }: Snapshot): MayBeNull<number> => {

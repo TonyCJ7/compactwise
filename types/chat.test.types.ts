@@ -12,9 +12,14 @@ export type FakeChat = {
   model: string;
   tokens: number;
   estimatedTokens?: number;
+  autoCompactAt?: number;
+  usageReads?: number;
   promptCache?: SessionPromptCache;
   writtenTokens?: number;
   isCompactSkipped?: boolean;
+  isCompactMissing?: boolean;
+  compactMs?: number;
+  compactInstructions?: string[];
   now?: number;
   clock?: MockClock;
   store?: UnknownRecord;

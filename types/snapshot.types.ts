@@ -13,7 +13,13 @@ export type ChatStateKey =
 
 export type ChatState = Pick<Snapshot, ChatStateKey>;
 
-export type BudgetState = Pick<Snapshot, "compactedSizes" | "isAwaitingCompactedSize" | "carriedDollars">;
+export type BudgetStateKey =
+  | "compactedSizes"
+  | "isAwaitingCompactedSize"
+  | "carriedDollars"
+  | "isCompacting";
+
+export type BudgetState = Pick<Snapshot, BudgetStateKey>;
 
 export type PromptState = Pick<Snapshot, "promptLog" | "runningTurn" | "recentRequestCounts">;
 

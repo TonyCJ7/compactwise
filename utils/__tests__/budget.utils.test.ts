@@ -5,15 +5,18 @@ import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { LEVELS } from "../../constants/view.constants";
 import type { Budget } from "../../types/budget.types";
 import type { Snapshot } from "../../types/snapshot.types";
-import type { MayBeNull } from "../../types/state.types";
+import type { ContextReading, MayBeNull } from "../../types/state.types";
 import {
   compactCostDollars,
   extraDollarsAt,
   fixedPartOf,
+  isNearAutoCompact,
+  isNearlyFull,
   largePromptSize,
   levelFor,
   readBudget,
   sizeAfterCompact,
+  toAutoCompactReading,
 } from "../budget.utils";
 import { expectDollars } from "../money.test.utils";
 import { snapshotAt } from "../snapshot.test.utils";
@@ -51,7 +54,10 @@ const FREE_SPACE: ContextCategory = {
   kind: "free",
 };
 
-const breakdownOf = (categories: ContextCategory[]): SessionContextBreakdown => ({
+const breakdownOf = (
+  categories: ContextCategory[],
+  change: Partial<SessionContextBreakdown> = {},
+): SessionContextBreakdown => ({
   categories,
   totalTokens: 65000,
   maxTokens: 1000000,
@@ -65,6 +71,7 @@ const breakdownOf = (categories: ContextCategory[]): SessionContextBreakdown => 
   agents: [],
   isAutoCompactEnabled: true,
   apiUsage: null,
+  ...change,
 });
 
 test("the fixed part is every used row but the messages", () => {
@@ -255,4 +262,57 @@ test("the level is green with no budget or no requests left to count, and red fr
   expect(levelFor(null, justBelow, 15)).toBe(LEVELS.CALM);
   expect(levelFor(null, nearlyFull, 15)).toBe(LEVELS.PAST);
   expect(levelFor(budgetWithRequestsLeft(18), nearlyFull, 15)).toBe(LEVELS.PAST);
+});
+
+const autoCompactBreakdown = (change: Partial<SessionContextBreakdown>): SessionContextBreakdown => {
+  return breakdownOf([], {
+    rawMaxTokens: 400000,
+    autoCompactThreshold: 367000,
+    ...change,
+  });
+};
+
+const contextNearAutoCompact = (tokens: number): ContextReading => {
+  return {
+    tokens,
+    window: 1000000,
+    isEstimated: false,
+    autoCompact: {
+      atTokens: 967000,
+      windowTokens: 1000000,
+    },
+  };
+};
+
+test("the auto-compact reading is the threshold and the compaction window of the breakdown", () => {
+  expect(toAutoCompactReading(autoCompactBreakdown({}))).toEqual({
+    atTokens: 367000,
+    windowTokens: 400000,
+  });
+  expect(toAutoCompactReading(autoCompactBreakdown({ autoCompactThreshold: 1 }))?.atTokens).toBe(1);
+});
+
+test("there is no auto-compact reading without a breakdown, with auto-compact off, or with no usable threshold", () => {
+  expect(toAutoCompactReading(undefined)).toBeNull();
+  expect(toAutoCompactReading(autoCompactBreakdown({ isAutoCompactEnabled: false }))).toBeNull();
+  expect(toAutoCompactReading(autoCompactBreakdown({ autoCompactThreshold: undefined }))).toBeNull();
+  expect(toAutoCompactReading(autoCompactBreakdown({ autoCompactThreshold: 0 }))).toBeNull();
+  expect(toAutoCompactReading(autoCompactBreakdown({ autoCompactThreshold: -1 }))).toBeNull();
+  expect(toAutoCompactReading(autoCompactBreakdown({ autoCompactThreshold: Number.NaN }))).toBeNull();
+  expect(toAutoCompactReading(autoCompactBreakdown({ autoCompactThreshold: Number.POSITIVE_INFINITY }))).toBeNull();
+});
+
+test("near auto-compact starts at the size that reads 90% of the threshold, and never with auto-compact off", () => {
+  expect(isNearAutoCompact(contextNearAutoCompact(865464))).toBe(false);
+  expect(isNearAutoCompact(contextNearAutoCompact(865465))).toBe(true);
+  expect(isNearAutoCompact(chatAt(950000).context)).toBe(false);
+});
+
+test("with auto-compact on a context is never nearly full, so only the budget turns the level red", () => {
+  const context = contextNearAutoCompact(950000);
+
+  expect(isNearlyFull(context)).toBe(false);
+  expect(isNearlyFull(chatAt(950000).context)).toBe(true);
+  expect(levelFor(budgetWithRequestsLeft(18), context, 15)).toBe(LEVELS.CALM);
+  expect(levelFor(budgetWithRequestsLeft(0), context, 15)).toBe(LEVELS.PAST);
 });

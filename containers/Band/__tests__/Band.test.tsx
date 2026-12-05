@@ -4,7 +4,12 @@ import type { On, RenderSurface } from "claude-code";
 
 import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../../constants/price.constants";
+import { COMPACT_INSTRUCTIONS, COMPACT_KINDS } from "../../../constants/compact.constants";
 import {
+  COMPACT_NOW_LABEL,
+  DETAILS_LABEL,
+  DETAILS_PANE_ID,
+  DETAILS_PANE_TITLE,
   LEVEL_COLORS,
   LEVELS,
   SETTLE_MS,
@@ -23,6 +28,10 @@ const SURFACE_COLORS = [
   ["vscode", LEVEL_COLORS],
 ] as const;
 const RESUMED_AT = 5000000000;
+const COMPACTED_SIZES = {
+  contextTokens: 100000,
+  writtenTokens: 75000,
+};
 const ESTIMATED_FIGURE = /^~/;
 
 const chatAt = (tokens: number, model = "claude-fable-5-2"): FakeChat => ({
@@ -148,7 +157,7 @@ test("every text of the band uses theme keys on the terminal and raw colours in 
     expect((await band.find({ type: "Text", text: /1h cache 42m/ }))?.props.color).toBe(colors[LEVELS.CALM]);
     expect((await band.find({ type: "Text", text: "920K of 1M · 92%" }))?.props.color).toBe(colors[LEVELS.PAST]);
     expect((await band.find({ type: "Text", text: "$0.18/req" }))?.props.color).toBe(colors[LEVELS.NOTE]);
-    expect((await band.find({ type: "Text", text: "Context is 92% full. Auto-compact is close." }))?.props.color)
+    expect((await band.find({ type: "Text", text: "Context is 92% full." }))?.props.color)
       .toBe(colors[LEVELS.PAST]);
     await band.unmount();
   }
@@ -238,7 +247,7 @@ test(
 
       expect(await band.find({ type: "Text", text: "1.23M of 1M · 123%" })).toBeDefined();
       expect(await band.find({ type: "Text", text: "$246.91/req" })).toBeDefined();
-      expect(await band.find({ type: "Text", text: "Context is 123% full. Auto-compact is close." })).toBeDefined();
+      expect(await band.find({ type: "Text", text: "Context is 123% full." })).toBeDefined();
       expect(rows.length).toBeGreaterThan(0);
       expect(texts.filter((text) => text.props.wrap !== undefined || text.props.maxLines !== undefined)).toEqual([]);
       expect(rows.filter((box) => box.children.length > 1 && box.props.flexWrap !== "wrap")).toEqual([]);
@@ -418,4 +427,77 @@ test("the minute tick reads an estimated size again", async ($, on) => {
   chat.estimatedTokens = 64000;
   await chat.clock?.advance(TICK_MS - SETTLE_MS);
   await expectFigure($, "~64K of 1M · 6%");
+});
+
+const overspentChat = (): FakeChat => ({
+  ...chatAt(400000),
+  keptBefore: {
+    compactedSizes: COMPACTED_SIZES,
+    carriedDollars: 2.52,
+  },
+});
+
+for (const surface of SURFACES) {
+  test(`"Compact now" on ${surface} compacts the chat once and sets carried to 0`, async ($, on) => {
+    const chat = overspentChat();
+
+    fakeChat(on, chat);
+    await $.session.start({ cwd: "/", surface, isInteractive: true });
+
+    const band = await mountBand($, surface);
+
+    expect(await band.find({ type: "Text", text: "overspent $0.84" })).toBeDefined();
+    await band.press({ key: COMPACT_NOW_LABEL });
+
+    expect(chat.compactInstructions).toEqual([COMPACT_INSTRUCTIONS[COMPACT_KINDS.NOW]]);
+    expect(chat.kept.carriedDollars).toEqual({ value: 0, hasLasts: true });
+    expect(await band.find({ type: "Button", key: COMPACT_NOW_LABEL })).toBeUndefined();
+    await band.unmount();
+  });
+}
+
+test("kept sizes of a wrong shape give no budget part", async ($, on) => {
+  const chat: FakeChat = {
+    ...chatAt(400000),
+    keptBefore: {
+      compactedSizes: {
+        ...COMPACTED_SIZES,
+        contextTokens: "100000",
+      },
+    },
+  };
+
+  fakeChat(on, chat);
+  await resumeChat($);
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: "400K of 1M · 40%" })).toBeDefined();
+  expect(await band.find({ type: "Text", text: /requests? left|overspent/ })).toBeUndefined();
+  await band.unmount();
+});
+
+test("\"▸ Details\" opens the details pane on both surfaces", async ($, on) => {
+  const opened: string[] = [];
+
+  fakeChat(on, chatAt(400000));
+  on("ui.open", (_, e) => {
+    opened.push(`${e.id} ${e.title ?? ""} ${String(e.focus)} ${String(e.closeOnEscape)}`);
+
+    return { value: { isPlaced: true } };
+  });
+
+  for (const surface of SURFACES) {
+    await startChat($, surface);
+
+    const band = await mountBand($, surface);
+
+    await band.press({ key: DETAILS_LABEL });
+    await band.unmount();
+  }
+
+  expect(opened).toEqual([
+    `${DETAILS_PANE_ID} ${DETAILS_PANE_TITLE} true true`,
+    `${DETAILS_PANE_ID} ${DETAILS_PANE_TITLE} true true`,
+  ]);
 });

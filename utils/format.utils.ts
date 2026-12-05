@@ -19,7 +19,7 @@ export const formatTokens = (tokens: number): string => {
 };
 
 export const formatDollars = (dollars: number): string => {
-  if (dollars < SMALLEST_SHOWN_DOLLARS) {
+  if (dollars > 0 && dollars < SMALLEST_SHOWN_DOLLARS) {
     return `under $${SMALLEST_SHOWN_DOLLARS}`;
   }
 
@@ -52,6 +52,12 @@ export const formatAge = (ms: number): string => {
   }
 
   return `${wholeUnitsDownOf(ms, DAY_MS)} days`;
+};
+
+export const formatRequests = (count: number): string => {
+  return count === 1
+    ? "1 request"
+    : `${count} requests`;
 };
 
 export const percentOf = (tokens: number, window: number): number => {

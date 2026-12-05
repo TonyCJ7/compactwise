@@ -8,12 +8,14 @@ import { toCompactedSizes, toKeptDollars } from "../utils/kept.utils";
 const compactedSizes = atom({ plugin: "compactwise", key: "compactedSizes" } as const, null);
 const isAwaitingCompactedSize = atom({ plugin: "compactwise", key: "isAwaitingCompactedSize" } as const, false);
 const carriedDollars = atom({ plugin: "compactwise", key: "carriedDollars" } as const, 0);
+const isCompacting = atom({ plugin: "compactwise", key: "isCompacting" } as const, false);
 
 export async function readBudgetState($: EngineInterface): Promise<BudgetState> {
   return {
     compactedSizes: toCompactedSizes(await read($, compactedSizes)),
     isAwaitingCompactedSize: (await read($, isAwaitingCompactedSize)) === true,
     carriedDollars: toKeptDollars(await read($, carriedDollars)),
+    isCompacting: await read($, isCompacting),
   };
 }
 
@@ -31,4 +33,21 @@ export async function addCarried($: EngineInterface, dollars: number): Promise<v
 
 export async function setCarried($: EngineInterface, dollars: number): Promise<void> {
   await update($, carriedDollars, () => dollars, { lasts: "transcript" });
+}
+
+// The check and the set run in one update callback, so a second call cannot slip in between them.
+export async function claimCompacting($: EngineInterface): Promise<boolean> {
+  let isClaimed = false;
+
+  await update($, isCompacting, (isRunning) => {
+    isClaimed = !isRunning;
+
+    return true;
+  });
+
+  return isClaimed;
+}
+
+export async function clearCompacting($: EngineInterface): Promise<void> {
+  await update($, isCompacting, () => false);
 }

@@ -13,7 +13,7 @@ const ANY_KEY = /./;
 
 export const SUMMARY: SessionMessage[] = [{ role: "user", text: "A made-up summary of the chat.", toolUses: [] }];
 
-const quickBreakdownOf = (totalTokens: number): SessionContextBreakdown => ({
+const quickBreakdownOf = (chat: FakeChat, totalTokens: number): SessionContextBreakdown => ({
   categories: [],
   totalTokens,
   maxTokens: FAKE_SESSION.window,
@@ -25,21 +25,30 @@ const quickBreakdownOf = (totalTokens: number): SessionContextBreakdown => ({
   memoryFiles: [],
   mcpTools: [],
   agents: [],
-  isAutoCompactEnabled: true,
+  autoCompactThreshold: chat.autoCompactAt,
+  isAutoCompactEnabled: chat.autoCompactAt !== undefined,
   apiUsage: null,
 });
 
 const contextOf = (chat: FakeChat): SessionContextUsage => {
-  if (chat.estimatedTokens === undefined) {
+  if (chat.estimatedTokens !== undefined) {
+    return {
+      window: FAKE_SESSION.window,
+      breakdown: quickBreakdownOf(chat, chat.estimatedTokens),
+    };
+  }
+
+  if (chat.autoCompactAt !== undefined) {
     return {
       window: FAKE_SESSION.window,
       tokens: chat.tokens,
+      breakdown: quickBreakdownOf(chat, chat.tokens),
     };
   }
 
   return {
     window: FAKE_SESSION.window,
-    breakdown: quickBreakdownOf(chat.estimatedTokens),
+    tokens: chat.tokens,
   };
 };
 
@@ -47,21 +56,35 @@ const contextOf = (chat: FakeChat): SessionContextUsage => {
 export const fakeChat = (on: On, chat: FakeChat): void => {
   on("session.start", (_, e) => ({ cwd: e.cwd }));
   on("session.model", () => ({ value: chat.model }));
-  on("session.usage", () => ({
-    value: {
-      startedAt: 0,
-      context: contextOf(chat),
-      rateLimits: [],
-      promptCache: chat.promptCache,
-    },
-  }));
-  on("session.compact", () => {
-    if (chat.isCompactSkipped === true) {
-      return { skip: "made-up reason" };
-    }
+  on("session.usage", () => {
+    chat.usageReads = (chat.usageReads ?? 0) + 1;
 
-    return { messages: SUMMARY };
+    return {
+      value: {
+        startedAt: 0,
+        context: contextOf(chat),
+        rateLimits: [],
+        promptCache: chat.promptCache,
+      },
+    };
   });
+
+  // Without this hook the kit rejects a compact with its own "no implementation for session.compact".
+  if (chat.isCompactMissing !== true) {
+    on("session.compact", async (_, e) => {
+      chat.compactInstructions = [...(chat.compactInstructions ?? []), e.instructions ?? ""];
+
+      if (chat.compactMs !== undefined) {
+        await chat.clock?.sleep(chat.compactMs);
+      }
+
+      if (chat.isCompactSkipped === true) {
+        return { skip: "made-up reason" };
+      }
+
+      return { messages: SUMMARY };
+    });
+  }
 
   if (chat.clock === undefined) {
     on("clock.now", () => ({ value: chat.now ?? FAKE_SESSION.now }));

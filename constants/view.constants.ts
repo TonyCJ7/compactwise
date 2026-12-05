@@ -58,6 +58,36 @@ export const BAR_MAX_WIDTH_PX = 4000;
 
 export const BAR_VIEW_WIDTH = 600;
 
+export const BAND_ACTIONS = {
+  DETAILS: "details",
+  COMPACT_NOW: "compactNow",
+} as const;
+
+export const DETAILS_LABEL = "▸ Details";
+
+export const COMPACT_NOW_LABEL = "Compact now";
+
+export const COMPACTING_TEXT = "Compacting…";
+
+export const DETAILS_PANE_ID = "compactwise-details";
+
+export const DETAILS_PANE_TITLE = "Compactwise";
+
+export const DETAILS_ROW_LABELS = {
+  CACHE: "Cache",
+  CONTEXT: "Context",
+  NOW: "Now",
+  BUDGET: "Budget",
+} as const;
+
+export const CACHE_DOT = "●";
+
+export const PROMPTS_HEADING = "Prompts since the last compact";
+
+export const NO_PROMPTS_TEXT = "No prompt has finished since the last compact.";
+
+export const NO_PROMPT_TEXT = "(no typed prompt)";
+
 export const SURFACES = {
   TERMINAL: "terminal",
 } as const satisfies Record<string, RenderSurface>;

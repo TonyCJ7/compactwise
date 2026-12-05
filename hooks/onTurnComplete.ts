@@ -4,6 +4,7 @@ import { PROMPTS_KEPT } from "../constants/prompt.constants";
 import { RECENT_REQUEST_COUNTS_KEY } from "../constants/store.constants";
 import { setTurnRunning } from "../state/chat.state";
 import { setPromptLog, setRecentRequestCounts } from "../state/prompt.state";
+import { refreshAutoCompact } from "../utils/chat.utils";
 import { foldAgentTurns, isAgentTurn } from "../utils/prompt.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
 import { addToLastRecent, pushRecent } from "../utils/store.utils";
@@ -27,6 +28,8 @@ export function onTurnComplete(on: On): void {
 
       await setRecentRequestCounts($, counts);
     }
+
+    await refreshAutoCompact($);
 
     return next(e);
   });

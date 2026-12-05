@@ -1,8 +1,10 @@
 import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
+import { DETAILS_LABEL, DETAILS_PANE_ID } from "../constants/view.constants";
 import { mountBand } from "../utils/band.test.utils";
 import { SUMMARY, fakeChat, sendPrompt } from "../utils/chat.test.utils";
+import { mountDetails } from "../utils/details.test.utils";
 import { toCompactedSizes, toPrompts } from "../utils/kept.utils";
 import { expectDollars } from "../utils/money.test.utils";
 import type { FakeChat } from "../types/chat.test.types";
@@ -54,10 +56,10 @@ test("two prompts, a compaction and one more prompt keep one prompt and show the
   expect(toCompactedSizes(chat.kept.compactedSizes?.value)).toEqual(COMPACTED_SIZES);
 });
 
-test("a chat that restarts brings back its prompt list and counts on from it", async ($, on) => {
+test("a chat that restarts brings back its prompt list and its sizes, and counts on from them", async ($, on) => {
   const chat: FakeChat = {
     model: MODEL,
-    tokens: COMPACTED_SIZES.contextTokens,
+    tokens: 400000,
     keptBefore: {
       promptLog: [KEPT_PROMPT],
       compactedSizes: COMPACTED_SIZES,
@@ -70,10 +72,43 @@ test("a chat that restarts brings back its prompt list and counts on from it", a
 
   const band = await mountBand($, "terminal");
 
-  expect(await band.find({ type: "Text", text: "100K of 1M · 10%" })).toBeDefined();
-  expect(await band.find({ type: "Text", text: "$0.02/req" })).toBeDefined();
+  expect(await band.find({ type: "Text", text: "28 requests left" })).toBeDefined();
   await band.unmount();
   await sendPrompt($, "four", "And the tests");
 
   expect(toPrompts(chat.kept.promptLog?.value).map((prompt) => prompt.text)).toEqual(["Carry on", "And the tests"]);
+});
+
+test("\"▸ Details\" opens the pane, which lists the finished prompts with their cost", async ($, on) => {
+  const chat: FakeChat = {
+    model: MODEL,
+    tokens: 400000,
+    keptBefore: {
+      compactedSizes: COMPACTED_SIZES,
+    },
+    kept: {},
+  };
+  const opened: string[] = [];
+
+  fakeChat(on, chat);
+  on("ui.open", (_, e) => {
+    opened.push(e.id);
+
+    return { value: { isPlaced: true } };
+  });
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+
+  const band = await mountBand($, "terminal");
+
+  await band.press({ key: DETAILS_LABEL });
+  await band.unmount();
+
+  expect(opened).toEqual([DETAILS_PANE_ID]);
+
+  const pane = await mountDetails($, "terminal");
+
+  expect(await pane.find({ type: "Text", text: "Rename the parser's entry point" })).toBeDefined();
+  expect(await pane.find({ type: "Text", text: "$0.08" })).toBeDefined();
+  await pane.unmount();
 });

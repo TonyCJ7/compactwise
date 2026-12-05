@@ -47,7 +47,7 @@ test("dollars are shown to the cent, and a figure below one cent says so", () =>
   expect(formatDollars(0.01)).toBe("$0.01");
   expect(formatDollars(0.0099)).toBe("under $0.01");
   expect(formatDollars(0.004)).toBe("under $0.01");
-  expect(formatDollars(0)).toBe("under $0.01");
+  expect(formatDollars(0)).toBe("$0.00");
 });
 
 test("minutes are whole and at least one", () => {

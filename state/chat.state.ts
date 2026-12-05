@@ -9,6 +9,7 @@ const context = atom({ plugin: "compactwise", key: "context" } as const, {
   tokens: 0,
   window: 0,
   isEstimated: false,
+  autoCompact: null,
 });
 const model = atom({ plugin: "compactwise", key: "model" } as const, null);
 const fixedPartTokens = atom({ plugin: "compactwise", key: "fixedPartTokens" } as const, null);

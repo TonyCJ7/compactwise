@@ -1,21 +1,24 @@
 import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
+import { ActionButton } from "../../components/ActionButton";
+import { BudgetLine } from "../../components/BudgetLine";
 import { CacheStatus } from "../../components/CacheStatus";
 import { ContextBar } from "../../components/ContextBar";
-import { SURFACES } from "../../constants/view.constants";
-import type { BandView } from "../../types/view.types";
+import { BAND_ACTIONS, DETAILS_LABEL, SURFACES } from "../../constants/view.constants";
+import type { BandAction, BandView } from "../../types/view.types";
 import { levelColorsOf } from "../../utils/view.utils";
 
 type BandProps = {
   elements: ElementTable;
   surface: RenderSurface;
   view: BandView;
+  onAction: (action: BandAction) => void;
 };
 
 const PART_SEPARATOR = "│";
 const ROW_GAP = "xs";
 
-export const Band = ({ elements, surface, view }: BandProps): RenderElement => {
+export const Band = ({ elements, surface, view, onAction }: BandProps): RenderElement => {
   const { Box, Text } = elements;
   const colors = levelColorsOf(surface);
   const rowGap = surface === SURFACES.TERMINAL
@@ -49,7 +52,34 @@ export const Band = ({ elements, surface, view }: BandProps): RenderElement => {
               {view.cost.text}
             </Text>,
           ]}
+        {view.budget === null
+          ? null
+          : [separator, <BudgetLine elements={elements} colors={colors} note={view.budget} />]}
+        {separator}
+        <ActionButton
+          elements={elements}
+          surface={surface}
+          label={DETAILS_LABEL}
+          onPress={() => onAction(BAND_ACTIONS.DETAILS)}
+        />
       </Box>
+      {view.overspend === null && view.buttons.length === 0
+        ? null
+        : (
+          <Box flexWrap="wrap" columnGap={1} rowGap={rowGap}>
+            {view.overspend === null
+              ? null
+              : <BudgetLine elements={elements} colors={colors} note={view.overspend} />}
+            {view.buttons.map((button) => (
+              <ActionButton
+                elements={elements}
+                surface={surface}
+                label={button.label}
+                onPress={() => onAction(button.action)}
+              />
+            ))}
+          </Box>
+        )}
       {view.notices.map((notice) => (
         <Text size="caption" weight="bold" color={colors[notice.level]}>
           {notice.text}

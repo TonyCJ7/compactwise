@@ -247,6 +247,7 @@ test("starting a chat writes its plain values and no kept value", async ($, on) 
     "context",
     "fixedPartTokens",
     "isCacheMeasured",
+    "isCompacting",
     "model",
     "now",
     "options",
@@ -422,4 +423,100 @@ test("a chat starts with the stored counts that are counts", async ($, on) => {
   await startSession($);
 
   expect(chat.kept.recentRequestCounts).toEqual({ value: [3, 4], hasLasts: false });
+});
+
+const measureWindow = async ($: Engine, window: number): Promise<void> => {
+  await $.session.measure({
+    context: {
+      window,
+      tokens: LARGE_CONTEXT,
+    },
+    rateLimits: [],
+    changed: ["context"],
+  });
+};
+
+test("a chat that starts with an auto-compact threshold in the breakdown writes it to the state", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    autoCompactAt: 967000,
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+
+  expect(chat.kept.context?.value).toMatchObject({
+    tokens: LARGE_CONTEXT,
+    isEstimated: false,
+    autoCompact: {
+      atTokens: 967000,
+      windowTokens: FAKE_SESSION.window,
+    },
+  });
+});
+
+test("a measure with a new window reads the auto-compact threshold once, and one with the same window does not", async (
+  $,
+  on,
+) => {
+  const chat = largeChat();
+
+  fakeChat(on, chat);
+  on("session.measure", (_, e) => ({ changed: e.changed }));
+  await startSession($);
+  chat.autoCompactAt = 367000;
+
+  const readsAtStart = chat.usageReads ?? 0;
+
+  await measureWindow($, FAKE_SESSION.window);
+
+  expect(chat.usageReads).toBe(readsAtStart);
+
+  await measureWindow($, 400000);
+
+  expect(chat.usageReads).toBe(readsAtStart + 1);
+  expect(chat.kept.context?.value).toMatchObject({
+    window: 400000,
+    autoCompact: {
+      atTokens: 367000,
+      windowTokens: FAKE_SESSION.window,
+    },
+  });
+
+  await measureWindow($, 400000);
+
+  expect(chat.usageReads).toBe(readsAtStart + 1);
+});
+
+test("auto-compact turned off between turns leaves no reading after the next finished prompt", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    autoCompactAt: 967000,
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+  chat.autoCompactAt = undefined;
+  await sendPrompt($, "one", "Rename the parser's entry point");
+
+  expect(chat.kept.context?.value).toMatchObject({ autoCompact: null });
+});
+
+test("auto-compact turned on between turns is read after the next finished turn, even one with no request", async (
+  $,
+  on,
+) => {
+  const chat = largeChat();
+
+  fakeChat(on, chat);
+  await startSession($);
+  chat.autoCompactAt = 967000;
+  await sendPrompt($, "one", "Rename the parser's entry point", 0);
+
+  expect(chat.kept.context?.value).toMatchObject({
+    autoCompact: {
+      atTokens: 967000,
+      windowTokens: FAKE_SESSION.window,
+    },
+  });
 });

@@ -9,8 +9,9 @@
 
 Shows what an old chat costs on every request, and compacts it when that pays.
 
-Compactwise is a mod for Claude Code. This version adds one thing: a band above the prompt that shows how full the
-chat is, the state of the prompt cache, and what each request costs. It is in development and is not published yet.
+Compactwise is a mod for Claude Code. This version adds a band above the prompt that shows how full the chat is, the
+state of the prompt cache, what each request costs, and how many requests are left before a compact pays for itself.
+A button in the band compacts the chat. It is in development and is not published yet.
 
 Every request sends the whole conversation again. In a long chat that is the largest part of the cost. The band lets
 you see it before you send the next prompt.
@@ -34,7 +35,7 @@ built and tested on Claude Code 2.1.337.
 One row above the prompt:
 
 ```
-● 1h cache 42m │ ▓▓▓▓░░░░░░ 400K of 1M · 40% │ $0.08/req
+● 1h cache 42m │ ▓▓▓▓░░░░░░ 400K of 1M · 40% │ $0.08/req │ 18 requests left │ ▸ Details
 ```
 
 | Part | Example | Meaning |
@@ -42,8 +43,30 @@ One row above the prompt:
 | Cache | `1h cache 42m` | The lifetime of the prompt cache and the time left before it expires. It reads `1h cache expired` once it has. |
 | Bar and figure | `400K of 1M · 40%` | Tokens in the context, the size of the window, and the share used. |
 | Cost | `$0.08/req` | What one request costs now, for the tokens read from the cache. |
+| Budget | `18 requests left` | How many more requests the chat can make before carrying its old messages has cost as much as a compact. |
+| Details | `▸ Details` | Opens the details pane. |
 
-The bar is red when the context is 90% full or more.
+### The budget
+
+Each request in a long chat pays to read the old messages again. The part it would not pay after a compact is the
+extra of that request. The mod adds up the extra of every request since the last compact, and calls the sum
+"carried". A compact costs about what reading the chat once, writing a summary, and writing the smaller chat to the
+cache cost together. The budget is that cost minus what is carried. "18 requests left" is the budget divided by the
+extra of one request now.
+
+The colour of the bar follows the budget. It is green while more requests are left than a large prompt of yours
+takes, yellow at or below that, and red when no request is left. A large prompt is the number of requests that three
+out of four of your last 20 prompts stayed under, or 15 until five prompts have finished.
+
+The budget is left out when the model has no known price, and when the chat is no bigger than a compacted chat.
+
+### Compact now
+
+When no request is left, a second row reads, for example, `overspent $0.84`, with a "Compact now" button. When the
+budget is still above $0 but pays for less than one more request, the row reads `0 requests left` in red instead, and
+the button shows all the same. The button is hidden while Claude is working. Pressing it compacts the chat and asks
+the summary to keep the details of the work in progress. While the compact runs, the budget reads "Compacting…".
+When the compact is skipped or fails, a short message says why, for example "Compact failed: Claude is still working."
 
 A `~` in front of a figure means it is an estimate:
 
@@ -61,11 +84,40 @@ Under the row, a note can appear:
 
 - The prompt cache is about to expire, or has expired. The next request then writes the whole context to the cache
   again, and the note says what that costs. These notes wait until a turn has finished.
-- The context is 90% full or more, so Claude Code's automatic compact is close.
+- With Claude Code's auto-compact on, the chat has reached 90% of the size where auto-compact runs, and requests are
+  still left in the budget. The note says how many, because auto-compact will then compact before a compact pays off.
+  When your auto-compact window is smaller than the model's window, the note asks you to raise it.
+- With auto-compact off, the context is 90% full or more, and the bar is red.
 - The model has no known price, so no costs are shown. Add its price with the "Extra model prices" option.
 - Some of the extra prices could not be read. The note names them.
 
 The band is not drawn until Claude Code has told the mod the size of the window.
+
+## The details pane
+
+"▸ Details" opens a pane with the figures behind the band:
+
+```
+Compactwise   fable-5-2 · 1h cache
+
+Cache    ● warm, expires in 42 min · rebuild if cold $6.40
+Context  ▓▓▓▓░░░░░░ 400K of 1M · 40%
+Now      $0.08 per request → $0.02 after a compact
+Budget   18 requests left · a compact costs $1.68 · carried so far $0.60
+
+Prompts since the last compact            requests     cost
+ 2  refactor the price table…                  14     $1.32
+ 1  why does the test fail…                     6     $0.51
+```
+
+- Cache: whether the prompt cache is warm, when it expires, and what the next request costs to write the whole
+  context to the cache again once it is cold.
+- Now: what one request costs now, and what it would cost after a compact.
+- Budget: the band's budget text, then what a compact costs and what the chat has carried since the last compact.
+- Prompts: each prompt that finished since the last compact, newest first, with its requests and its cost. A prompt
+  whose text is not kept reads `(no typed prompt)`.
+
+Without a known price for the model, the Now and Budget rows are left out.
 
 ## Prices
 
@@ -91,12 +143,15 @@ Set these when you install the mod, or later in `/config`.
 
 ## What the mod stores
 
-In this version the mod stores data only in the chat's own transcript, which Claude Code keeps on your computer. It
+The mod keeps what belongs to one chat in the chat's own transcript, which Claude Code keeps on your computer. It
 holds the list of prompts since the last compact, with the number of requests and the cost of each, the sizes measured
-after the last compact, and the last reading of the prompt cache. With "Keep the first words of each prompt" turned
-off, no prompt text is kept.
+after the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. With
+"Keep the first words of each prompt" turned off, no prompt text is kept.
 
-Nothing is stored in the mod's own store. The mod sends nothing anywhere.
+The mod's own store, also on your computer, holds the request counts of your last 20 prompts across all chats. They
+set the size of a large prompt.
+
+The mod sends nothing anywhere.
 
 ## Limits
 

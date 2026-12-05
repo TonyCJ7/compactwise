@@ -1,19 +1,55 @@
 import type { RenderSurface } from "claude-code";
 
-import { ESTIMATE_MARK, LEVEL_COLORS, LEVELS, SURFACES, TERMINAL_LEVEL_COLORS } from "../constants/view.constants";
+import {
+  BAND_ACTIONS,
+  CACHE_DOT,
+  COMPACT_NOW_LABEL,
+  COMPACTING_TEXT,
+  DETAILS_ROW_LABELS,
+  ESTIMATE_MARK,
+  LEVEL_COLORS,
+  LEVELS,
+  NO_PROMPT_TEXT,
+  SURFACES,
+  TERMINAL_LEVEL_COLORS,
+} from "../constants/view.constants";
+import type { Budget } from "../types/budget.types";
 import type { MayBeUndefined } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
-import type { CacheReading, MayBeNull, ModelPrice } from "../types/state.types";
-import type { BandView, LevelColors, Note } from "../types/view.types";
-import { isNearlyFull } from "./budget.utils";
+import type { CacheReading, ContextReading, MayBeNull, ModelPrice, PromptRecord } from "../types/state.types";
+import type {
+  BandButton,
+  BandView,
+  DetailsRow,
+  DetailsView,
+  Level,
+  LevelColors,
+  Note,
+  PromptRow,
+} from "../types/view.types";
+import { isNearAutoCompact, isNearlyFull, largePromptSize, levelFor, readBudget } from "./budget.utils";
 import { cacheNotice, isNearExpiry, timeLeftMs } from "./cache.utils";
-import { formatDollars, formatShortMinutes, formatTokens, percentOf } from "./format.utils";
-import { findPrice, readDollars } from "./price.utils";
+import {
+  formatDollars,
+  formatMinutes,
+  formatRequests,
+  formatShortMinutes,
+  formatTokens,
+  percentOf,
+} from "./format.utils";
+import { findPrice, readDollars, writeDollars } from "./price.utils";
+
+const RAISE_WINDOW_TEXT = " Raise the auto-compact window to go on.";
+const MODEL_VENDOR_PREFIX = /^claude-/;
 
 const markedIf = (isMarked: boolean, text: string): string => {
   return isMarked
     ? `${ESTIMATE_MARK}${text}`
     : text;
+};
+
+const isCacheCold = (cache: CacheReading, timeLeft: MayBeNull<number>): boolean => {
+  return !cache.isWarm || (timeLeft !== null && timeLeft <= 0);
 };
 
 const cacheStatusOf = (cache: MayBeNull<CacheReading>, now: number, isMeasured: boolean): MayBeNull<Note> => {
@@ -23,7 +59,7 @@ const cacheStatusOf = (cache: MayBeNull<CacheReading>, now: number, isMeasured: 
 
   const timeLeft = timeLeftMs(cache, now);
 
-  if (!cache.isWarm || (timeLeft !== null && timeLeft <= 0)) {
+  if (isCacheCold(cache, timeLeft)) {
     return {
       level: LEVELS.PAST,
       text: `${cache.lifetime} cache expired`,
@@ -45,15 +81,42 @@ const cacheStatusOf = (cache: MayBeNull<CacheReading>, now: number, isMeasured: 
   };
 };
 
-const noticesOf = (snapshot: Snapshot, price: MayBeUndefined<ModelPrice>, isWorking: boolean): Note[] => {
+const autoCompactNoticeOf = (context: ContextReading, budget: MayBeNull<Budget>): MayBeUndefined<Note> => {
+  const requestsLeft = budget?.requestsLeft ?? 0;
+
+  if (context.autoCompact === null || !isNearAutoCompact(context) || requestsLeft <= 0) {
+    return undefined;
+  }
+
+  const raise = context.autoCompact.windowTokens < context.window
+    ? RAISE_WINDOW_TEXT
+    : "";
+
+  return {
+    level: LEVELS.NEAR,
+    text: `Auto-compact is close. It runs ${formatRequests(requestsLeft)} before a compact pays off.${raise}`,
+  };
+};
+
+const noticesOf = (
+  snapshot: Snapshot,
+  price: MayBeUndefined<ModelPrice>,
+  budget: MayBeNull<Budget>,
+  isWorking: boolean,
+): Note[] => {
   const { context, cache, now, model, options } = snapshot;
   const notices: Note[] = [];
+  const autoCompact = autoCompactNoticeOf(context, budget);
 
   if (isNearlyFull(context)) {
     notices.push({
       level: LEVELS.PAST,
-      text: `Context is ${percentOf(context.tokens, context.window)}% full. Auto-compact is close.`,
+      text: `Context is ${percentOf(context.tokens, context.window)}% full.`,
     });
+  }
+
+  if (autoCompact !== undefined) {
+    notices.push(autoCompact);
   }
 
   const expiry = price === undefined || isWorking
@@ -88,17 +151,59 @@ const noticesOf = (snapshot: Snapshot, price: MayBeUndefined<ModelPrice>, isWork
   return notices;
 };
 
+const budgetPartOf = (budget: MayBeNull<Budget>, level: Level, isCompacting: boolean): MayBeNull<Note> => {
+  if (isCompacting) {
+    return {
+      level: LEVELS.NOTE,
+      text: COMPACTING_TEXT,
+    };
+  }
+
+  if (budget === null || budget.requestsLeft === null || budget.overspendDollars > 0) {
+    return null;
+  }
+
+  return {
+    level,
+    text: `${formatRequests(budget.requestsLeft)} left`,
+  };
+};
+
+const overspendOf = (budget: MayBeNull<Budget>, isCompacting: boolean): MayBeNull<Note> => {
+  if (isCompacting || budget === null || budget.overspendDollars <= 0) {
+    return null;
+  }
+
+  return {
+    level: LEVELS.PAST,
+    text: `overspent ${formatDollars(budget.overspendDollars)}`,
+  };
+};
+
+const buttonsOf = (budget: MayBeNull<Budget>, isCompacting: boolean, isWorking: boolean): BandButton[] => {
+  if (isCompacting || isWorking || budget?.requestsLeft !== 0) {
+    return [];
+  }
+
+  return [
+    {
+      action: BAND_ACTIONS.COMPACT_NOW,
+      label: COMPACT_NOW_LABEL,
+    },
+  ];
+};
+
 export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<BandView> => {
-  const { tokens, window, isEstimated } = snapshot.context;
+  const { context, isCompacting } = snapshot;
+  const { tokens, window, isEstimated } = context;
 
   if (window <= 0) {
     return null;
   }
 
   const price = findPrice(snapshot.model, tokens, snapshot.options.extraPrices.prices);
-  const level = isNearlyFull(snapshot.context)
-    ? LEVELS.PAST
-    : LEVELS.CALM;
+  const budget = readBudget(snapshot);
+  const level = levelFor(budget, context, largePromptSize(snapshot.recentRequestCounts));
   const cost = price === undefined
     ? null
     : {
@@ -113,7 +218,161 @@ export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<
     figure: `${size} of ${formatTokens(window)} · ${percentOf(tokens, window)}%`,
     cache: cacheStatusOf(snapshot.cache, snapshot.now, snapshot.isCacheMeasured),
     cost,
-    notices: noticesOf(snapshot, price, isWorking),
+    budget: budgetPartOf(budget, level, isCompacting),
+    overspend: overspendOf(budget, isCompacting),
+    buttons: buttonsOf(budget, isCompacting, isWorking),
+    notices: noticesOf(snapshot, price, budget, isWorking),
+  };
+};
+
+const cacheRowOf = (snapshot: Snapshot, price: MayBeUndefined<ModelPrice>): MayBeNull<DetailsRow> => {
+  const { cache, now, isCacheMeasured, context } = snapshot;
+  const status = cacheStatusOf(cache, now, isCacheMeasured);
+
+  if (cache === null || status === null) {
+    return null;
+  }
+
+  const timeLeft = timeLeftMs(cache, now);
+  const isCold = isCacheCold(cache, timeLeft);
+  const parts: string[] = [];
+
+  if (isCold) {
+    parts.push("expired");
+  } else if (timeLeft === null) {
+    parts.push("warm");
+  } else {
+    parts.push(`warm, expires in ${markedIf(!isCacheMeasured, formatMinutes(timeLeft))}`);
+  }
+
+  if (price !== undefined) {
+    const rebuildCost = formatDollars(writeDollars(context.tokens, price, cache.lifetime));
+
+    parts.push(isCold
+      ? `the next prompt rebuilds it for ${rebuildCost}`
+      : `rebuild if cold ${rebuildCost}`);
+  }
+
+  return {
+    label: DETAILS_ROW_LABELS.CACHE,
+    text: `${CACHE_DOT} ${parts.join(" · ")}`,
+    level: status.level,
+  };
+};
+
+const nowRowOf = (
+  tokens: number,
+  price: MayBeUndefined<ModelPrice>,
+  budget: MayBeNull<Budget>,
+): MayBeNull<DetailsRow> => {
+  if (price === undefined) {
+    return null;
+  }
+
+  const perRequest = `${formatDollars(readDollars(tokens, price))} per request`;
+
+  return {
+    label: DETAILS_ROW_LABELS.NOW,
+    text: budget === null || budget.extraPerRequestDollars <= 0
+      ? perRequest
+      : `${perRequest} → ${formatDollars(budget.perRequestAfterDollars)} after a compact`,
+    level: LEVELS.NOTE,
+  };
+};
+
+const budgetRowOf = (band: BandView, budget: MayBeNull<Budget>, isCompacting: boolean): MayBeNull<DetailsRow> => {
+  const lead = band.budget ?? band.overspend;
+
+  if (isCompacting && lead !== null) {
+    return {
+      label: DETAILS_ROW_LABELS.BUDGET,
+      text: lead.text,
+      level: lead.level,
+    };
+  }
+
+  if (budget === null) {
+    return null;
+  }
+
+  const costs = [
+    `a compact costs ${formatDollars(budget.compactCostDollars)}`,
+    `carried so far ${formatDollars(budget.carriedDollars)}`,
+  ].join(" · ");
+
+  return {
+    label: DETAILS_ROW_LABELS.BUDGET,
+    text: lead === null
+      ? costs
+      : `${lead.text} · ${costs}`,
+    level: band.level,
+  };
+};
+
+const headingOf = ({ model, cache }: Snapshot): string => {
+  const parts: string[] = [];
+
+  if (model !== null) {
+    parts.push(model.replace(MODEL_VENDOR_PREFIX, ""));
+  }
+
+  if (cache !== null) {
+    parts.push(`${cache.lifetime} cache`);
+  }
+
+  return parts.join(" · ");
+};
+
+const promptRowsOf = (promptLog: PromptRecord[]): PromptRow[] => {
+  const rows = promptLog.map((prompt, index) => {
+    const isTyped = prompt.text !== "";
+
+    return {
+      serial: String(index + 1),
+      text: isTyped
+        ? prompt.text
+        : NO_PROMPT_TEXT,
+      isTyped,
+      requests: String(prompt.requests),
+      dollars: formatDollars(prompt.dollars),
+    };
+  });
+
+  return rows.reverse();
+};
+
+export const readDetailsView = (snapshot: Snapshot): DetailsView => {
+  const band = readBandView(snapshot, snapshot.isTurnRunning);
+  const heading = headingOf(snapshot);
+  const prompts = promptRowsOf(snapshot.promptLog);
+
+  if (band === null) {
+    return {
+      heading,
+      rows: [],
+      prompts,
+    };
+  }
+
+  const { context } = snapshot;
+  const price = findPrice(snapshot.model, context.tokens, snapshot.options.extraPrices.prices);
+  const budget = readBudget(snapshot);
+  const rows = [
+    cacheRowOf(snapshot, price),
+    {
+      label: DETAILS_ROW_LABELS.CONTEXT,
+      text: band.figure,
+      level: band.level,
+      share: band.share,
+    },
+    nowRowOf(context.tokens, price, budget),
+    budgetRowOf(band, budget, snapshot.isCompacting),
+  ];
+
+  return {
+    heading,
+    rows: rows.filter((row) => row !== null),
+    prompts,
   };
 };
 
