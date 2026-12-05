@@ -17,6 +17,7 @@ export type FakeChat = {
   isCompactSkipped?: boolean;
   now?: number;
   clock?: MockClock;
+  store?: UnknownRecord;
   keptBefore: UnknownRecord;
   kept: Record<string, WrittenValue>;
 };

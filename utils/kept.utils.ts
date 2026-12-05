@@ -1,3 +1,4 @@
+import { RECENT_KEPT } from "../constants/budget.constants";
 import { CACHE_LIFETIMES_NAMES } from "../constants/price.constants";
 import type { MayBeUndefined, UnknownRecord } from "../types/common.types";
 import type { CacheLifetime, CacheReading, CompactedSizes, MayBeNull, PromptRecord } from "../types/state.types";
@@ -55,6 +56,12 @@ export const toCompactedSizes = (kept: unknown): MayBeNull<CompactedSizes> => {
   };
 };
 
+export const toKeptDollars = (kept: unknown): number => {
+  return isZeroOrMore(kept)
+    ? kept
+    : 0;
+};
+
 export const toKeptCache = (kept: unknown): MayBeNull<CacheReading> => {
   if (!isRecord(kept) || !isCacheLifetime(kept.lifetime) || typeof kept.isWarm !== "boolean") {
     return null;
@@ -69,4 +76,14 @@ export const toKeptCache = (kept: unknown): MayBeNull<CacheReading> => {
     expiresAt: kept.expiresAt,
     isWarm: kept.isWarm,
   };
+};
+
+export const toRecentList = (stored: unknown): number[] => {
+  if (!Array.isArray(stored)) {
+    return [];
+  }
+
+  return stored
+    .filter(isZeroOrMore)
+    .slice(-RECENT_KEPT);
 };

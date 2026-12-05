@@ -3,17 +3,12 @@ import type { RenderSurface } from "claude-code";
 import { ESTIMATE_MARK, LEVEL_COLORS, LEVELS, SURFACES, TERMINAL_LEVEL_COLORS } from "../constants/view.constants";
 import type { MayBeUndefined } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
-import type { CacheReading, ContextReading, MayBeNull, ModelPrice } from "../types/state.types";
+import type { CacheReading, MayBeNull, ModelPrice } from "../types/state.types";
 import type { BandView, LevelColors, Note } from "../types/view.types";
+import { isNearlyFull } from "./budget.utils";
 import { cacheNotice, isNearExpiry, timeLeftMs } from "./cache.utils";
 import { formatDollars, formatShortMinutes, formatTokens, percentOf } from "./format.utils";
 import { findPrice, readDollars } from "./price.utils";
-
-const FULL_PERCENT = 90;
-
-const isNearlyFull = ({ tokens, window }: ContextReading): boolean => {
-  return percentOf(tokens, window) >= FULL_PERCENT;
-};
 
 const markedIf = (isMarked: boolean, text: string): string => {
   return isMarked

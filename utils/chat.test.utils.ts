@@ -1,4 +1,5 @@
 import type { On, SessionContextBreakdown, SessionContextUsage, SessionMessage } from "claude-code";
+import { mock } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
 import type { FakeChat } from "../types/chat.test.types";
@@ -7,6 +8,8 @@ export const FAKE_SESSION = {
   now: 1000,
   window: 1000000,
 } as const;
+
+const ANY_KEY = /./;
 
 export const SUMMARY: SessionMessage[] = [{ role: "user", text: "A made-up summary of the chat.", toolUses: [] }];
 
@@ -65,6 +68,20 @@ export const fakeChat = (on: On, chat: FakeChat): void => {
     on("clock.after", () => ({ deny: "no timers in this test" }));
     on("clock.every", () => ({ deny: "no timers in this test" }));
   }
+
+  // The test's `$` has no store, so this keeps each write in `chat.store`.
+  // Without a matcher, the kit refuses it as a second store.set hook beside mock.store.
+  on("store.set", { key: ANY_KEY }, async (_, e, next) => {
+    const result = await next(e);
+
+    chat.store = {
+      ...chat.store,
+      [e.key]: e.value,
+    };
+
+    return result;
+  });
+  mock.store(on, chat.store);
 
   on("state.get", { plugin: "compactwise" }, async (_, e, next) => {
     const stored = await next(e);

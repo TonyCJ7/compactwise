@@ -5,6 +5,7 @@ import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { LEVELS } from "../../constants/view.constants";
 import type { Snapshot } from "../../types/snapshot.types";
 import type { CacheLifetime, CacheReading } from "../../types/state.types";
+import { snapshotAt } from "../snapshot.test.utils";
 import { readBandView } from "../view.utils";
 
 const NOW = 5000000000;
@@ -13,35 +14,10 @@ const LARGE_CONTEXT = 400000;
 const REBUILD = "the next prompt rebuilds all 400K, an estimated $6.40 at list price";
 
 const chatAt = (tokens: number, change: Partial<Snapshot> = {}): Snapshot => {
-  return {
-    context: {
-      tokens,
-      window: WINDOW,
-      isEstimated: false,
-    },
-    model: "claude-fable-5-2",
-    fixedPartTokens: null,
-    cache: null,
-    isCacheMeasured: true,
+  return snapshotAt(tokens, {
     now: NOW,
-    isTurnRunning: false,
-    compactedSizes: null,
-    isAwaitingCompactedSize: false,
-    promptLog: [],
-    runningTurn: {
-      text: "",
-      requests: 0,
-      dollars: 0,
-    },
-    options: {
-      extraPrices: {
-        prices: {},
-        unread: [],
-      },
-      keepsPromptText: true,
-    },
     ...change,
-  };
+  });
 };
 
 const cacheEndingIn = (timeLeft: number, lifetime: CacheLifetime = CACHE_LIFETIMES.ONE_HOUR): CacheReading => {

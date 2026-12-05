@@ -1,8 +1,9 @@
 import type { On } from "claude-code";
 
-import { setAwaitingCompactedSize, setCompactedSizes } from "../state/budget.state";
+import { addCarried, setAwaitingCompactedSize, setCompactedSizes } from "../state/budget.state";
 import { setModel, updateContext } from "../state/chat.state";
 import { addRequestToRunningTurn } from "../state/prompt.state";
+import { extraDollarsAt } from "../utils/budget.utils";
 import { lifetimeOf } from "../utils/cache.utils";
 import { findPrice, usageDollars } from "../utils/price.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
@@ -17,7 +18,8 @@ export function onTurnStep(on: On): void {
     }
 
     const tokens = usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens;
-    const { options, cache, isAwaitingCompactedSize } = await readSnapshot($);
+    const snapshot = await readSnapshot($);
+    const { options, cache, isAwaitingCompactedSize } = snapshot;
     const price = findPrice(usage.model, tokens, options.extraPrices.prices);
     const dollars = price === undefined
       ? 0
@@ -36,6 +38,8 @@ export function onTurnStep(on: On): void {
         writtenTokens: usage.cache_creation_input_tokens,
       });
       await setAwaitingCompactedSize($, false);
+    } else {
+      await addCarried($, extraDollarsAt(tokens, usage.model, snapshot));
     }
 
     return response;

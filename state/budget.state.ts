@@ -3,15 +3,17 @@ import type { EngineInterface } from "claude-code";
 
 import type { BudgetState } from "../types/snapshot.types";
 import type { CompactedSizes, MayBeNull } from "../types/state.types";
-import { toCompactedSizes } from "../utils/kept.utils";
+import { toCompactedSizes, toKeptDollars } from "../utils/kept.utils";
 
 const compactedSizes = atom({ plugin: "compactwise", key: "compactedSizes" } as const, null);
 const isAwaitingCompactedSize = atom({ plugin: "compactwise", key: "isAwaitingCompactedSize" } as const, false);
+const carriedDollars = atom({ plugin: "compactwise", key: "carriedDollars" } as const, 0);
 
 export async function readBudgetState($: EngineInterface): Promise<BudgetState> {
   return {
     compactedSizes: toCompactedSizes(await read($, compactedSizes)),
     isAwaitingCompactedSize: (await read($, isAwaitingCompactedSize)) === true,
+    carriedDollars: toKeptDollars(await read($, carriedDollars)),
   };
 }
 
@@ -21,4 +23,12 @@ export async function setCompactedSizes($: EngineInterface, sizes: MayBeNull<Com
 
 export async function setAwaitingCompactedSize($: EngineInterface, isAwaiting: boolean): Promise<void> {
   await update($, isAwaitingCompactedSize, () => isAwaiting, { lasts: "transcript" });
+}
+
+export async function addCarried($: EngineInterface, dollars: number): Promise<void> {
+  await update($, carriedDollars, (kept) => toKeptDollars(kept) + dollars, { lasts: "transcript" });
+}
+
+export async function setCarried($: EngineInterface, dollars: number): Promise<void> {
+  await update($, carriedDollars, () => dollars, { lasts: "transcript" });
 }

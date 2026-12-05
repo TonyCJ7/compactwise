@@ -8,11 +8,13 @@ import { toPrompts } from "../utils/kept.utils";
 
 const promptLog = atom({ plugin: "compactwise", key: "promptLog" } as const, []);
 const runningTurn = atom({ plugin: "compactwise", key: "runningTurn" } as const, EMPTY_TURN);
+const recentRequestCounts = atom({ plugin: "compactwise", key: "recentRequestCounts" } as const, []);
 
 export async function readPromptState($: EngineInterface): Promise<PromptState> {
   return {
     promptLog: toPrompts(await read($, promptLog)),
     runningTurn: await read($, runningTurn),
+    recentRequestCounts: await read($, recentRequestCounts),
   };
 }
 
@@ -30,4 +32,8 @@ export async function addRequestToRunningTurn($: EngineInterface, dollars: numbe
 
 export async function setPromptLog($: EngineInterface, prompts: PromptRecord[]): Promise<void> {
   await update($, promptLog, () => prompts, { lasts: "transcript" });
+}
+
+export async function setRecentRequestCounts($: EngineInterface, counts: number[]): Promise<void> {
+  await update($, recentRequestCounts, () => counts);
 }

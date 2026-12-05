@@ -2,8 +2,9 @@ import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
+import { RECENT_REQUEST_COUNTS_KEY } from "../../constants/store.constants";
 import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
-import { toCompactedSizes, toPrompts } from "../../utils/kept.utils";
+import { toCompactedSizes, toKeptDollars, toPrompts } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
 import type { FakeChat } from "../../types/chat.test.types";
 import type { PromptRecord } from "../../types/state.types";
@@ -20,6 +21,7 @@ const FIRST_COMPACTED_SIZES = {
   contextTokens: 100000,
   writtenTokens: 75000,
 };
+const EXTRA_AT_LARGE_CONTEXT = 0.06;
 
 const largeChat = (): FakeChat => ({
   model: MODEL,
@@ -39,6 +41,17 @@ const keptPrompts = (chat: FakeChat): PromptRecord[] => {
 const keptTexts = (chat: FakeChat): string[] => {
   return keptPrompts(chat).map((prompt) => prompt.text);
 };
+
+const keptCarried = (chat: FakeChat): number => {
+  return toKeptDollars(chat.kept.carriedDollars?.value);
+};
+
+const measuredLargeChat = (): FakeChat => ({
+  ...largeChat(),
+  keptBefore: {
+    compactedSizes: FIRST_COMPACTED_SIZES,
+  },
+});
 
 const keysWrittenWithLasts = (chat: FakeChat): string[] => {
   return Object.keys(chat.kept)
@@ -60,7 +73,7 @@ test("two prompts give two rows with their request counts and dollars, kept with
   expect(prompts.map((prompt) => prompt.requests)).toEqual([2, 1]);
   expectDollars(prompts[0]?.dollars ?? Number.NaN, 2 * READ_AT_LARGE_CONTEXT);
   expectDollars(prompts[1]?.dollars ?? Number.NaN, READ_AT_LARGE_CONTEXT);
-  expect(keysWrittenWithLasts(chat)).toEqual(["promptLog"]);
+  expect(keysWrittenWithLasts(chat)).toEqual(["carriedDollars", "promptLog"]);
 });
 
 test("a subagent's turn and request are not counted in the prompt that started it", async ($, on) => {
@@ -147,7 +160,12 @@ test("a compaction empties the log, and only the next request measures the compa
   expect(toCompactedSizes(chat.kept.compactedSizes?.value)).toEqual(FIRST_COMPACTED_SIZES);
   expect(keptTexts(chat)).toEqual(["Carry on", "And the tests"]);
   expectDollars(keptPrompts(chat)[0]?.dollars ?? Number.NaN, 0.005 + 1.2);
-  expect(keysWrittenWithLasts(chat)).toEqual(["compactedSizes", "isAwaitingCompactedSize", "promptLog"]);
+  expect(keysWrittenWithLasts(chat)).toEqual([
+    "carriedDollars",
+    "compactedSizes",
+    "isAwaitingCompactedSize",
+    "promptLog",
+  ]);
 });
 
 test("a precompute, a skipped compaction and a subagent's compaction change nothing", async ($, on) => {
@@ -232,6 +250,7 @@ test("starting a chat writes its plain values and no kept value", async ($, on) 
     "model",
     "now",
     "options",
+    "recentRequestCounts",
   ]);
   expect(keysWrittenWithLasts(chat)).toEqual([]);
 });
@@ -273,4 +292,134 @@ test("every write of the cache reading is kept with the chat", async ($, on) => 
     },
     hasLasts: true,
   });
+});
+
+test("each request adds what it cost above a compacted chat to carried, kept with the chat", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point", 3);
+
+  expectDollars(keptCarried(chat), 3 * EXTRA_AT_LARGE_CONTEXT);
+  expect(chat.kept.carriedDollars?.hasLasts).toBe(true);
+});
+
+test("a request on another model adds at that model's price", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+  chat.model = "claude-fable-5";
+  await sendPrompt($, "two", "Now update the README");
+
+  expectDollars(keptCarried(chat), EXTRA_AT_LARGE_CONTEXT + 0.3);
+});
+
+test("with no size after a compact known, a request adds nothing to carried", async ($, on) => {
+  const chat = largeChat();
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+
+  expect(keptCarried(chat)).toBe(0);
+});
+
+test("a compaction sets carried to 0, and the request that measures the new size adds nothing", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  chat.keptBefore.carriedDollars = 0.6;
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+
+  expect(chat.kept.carriedDollars).toEqual({ value: 0, hasLasts: true });
+
+  chat.tokens = 120000;
+  chat.writtenTokens = 90000;
+  await sendPrompt($, "two", "Carry on");
+
+  expect(chat.kept.carriedDollars).toEqual({ value: 0, hasLasts: true });
+});
+
+test("a resumed chat adds on top of its kept carried", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  chat.keptBefore.carriedDollars = 0.6;
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Carry on");
+
+  expectDollars(keptCarried(chat), 0.6 + EXTRA_AT_LARGE_CONTEXT);
+});
+
+test("a kept carried kept as text adds on top of 0", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  chat.keptBefore.carriedDollars = "0.6";
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Carry on");
+
+  expectDollars(keptCarried(chat), EXTRA_AT_LARGE_CONTEXT);
+});
+
+test("a kept carried below zero adds on top of 0", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  chat.keptBefore.carriedDollars = -1;
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Carry on");
+
+  expectDollars(keptCarried(chat), EXTRA_AT_LARGE_CONTEXT);
+});
+
+test("25 prompts leave the last 20 request counts in the store and in the state", async ($, on) => {
+  const chat = largeChat();
+  const counts = Array.from({ length: 25 }, (_, index) => (index % 3) + 1);
+
+  fakeChat(on, chat);
+  await startSession($);
+
+  for (const [index, count] of counts.entries()) {
+    await sendPrompt($, `prompt-${index}`, `Step ${index}`, count);
+  }
+
+  expect(chat.store?.[RECENT_REQUEST_COUNTS_KEY]).toEqual(counts.slice(-20));
+  expect(chat.kept.recentRequestCounts).toEqual({ value: counts.slice(-20), hasLasts: false });
+});
+
+test("an agent's turn adds its requests to the last count", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    store: {
+      [RECENT_REQUEST_COUNTS_KEY]: [4],
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "typed", "Run the build in the background", 2);
+  await sendPrompt($, "notice", "<task-notification>The build in the background finished.</task-notification>", 3);
+
+  expect(chat.store?.[RECENT_REQUEST_COUNTS_KEY]).toEqual([4, 5]);
+  expect(chat.kept.recentRequestCounts?.value).toEqual([4, 5]);
+});
+
+test("a chat starts with the stored counts that are counts", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    store: {
+      [RECENT_REQUEST_COUNTS_KEY]: [3, "x", -1, 4],
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+
+  expect(chat.kept.recentRequestCounts).toEqual({ value: [3, 4], hasLasts: false });
 });

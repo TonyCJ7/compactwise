@@ -1,10 +1,12 @@
 import type { On } from "claude-code";
 
 import { PROMPTS_KEPT } from "../constants/prompt.constants";
+import { RECENT_REQUEST_COUNTS_KEY } from "../constants/store.constants";
 import { setTurnRunning } from "../state/chat.state";
-import { setPromptLog } from "../state/prompt.state";
-import { foldAgentTurns } from "../utils/prompt.utils";
+import { setPromptLog, setRecentRequestCounts } from "../state/prompt.state";
+import { foldAgentTurns, isAgentTurn } from "../utils/prompt.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
+import { addToLastRecent, pushRecent } from "../utils/store.utils";
 
 export function onTurnComplete(on: On): void {
   on("turn.complete", async ($, e, next) => {
@@ -18,6 +20,12 @@ export function onTurnComplete(on: On): void {
 
     if (runningTurn.requests > 0) {
       await setPromptLog($, foldAgentTurns([...promptLog, runningTurn]).slice(-PROMPTS_KEPT));
+
+      const counts = isAgentTurn(runningTurn.text)
+        ? await addToLastRecent($, RECENT_REQUEST_COUNTS_KEY, runningTurn.requests)
+        : await pushRecent($, RECENT_REQUEST_COUNTS_KEY, runningTurn.requests);
+
+      await setRecentRequestCounts($, counts);
     }
 
     return next(e);

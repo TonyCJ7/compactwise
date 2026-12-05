@@ -56,8 +56,10 @@ declare module "claude-code" {
       isTurnRunning: boolean;
       compactedSizes: MayBeNull<CompactedSizes>;
       isAwaitingCompactedSize: boolean;
+      carriedDollars: number;
       promptLog: PromptRecord[];
       runningTurn: PromptRecord;
+      recentRequestCounts: number[];
       options: ModOptions;
     };
   }

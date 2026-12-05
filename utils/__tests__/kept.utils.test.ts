@@ -2,7 +2,7 @@ import { expect, test } from "claude-code/testing";
 
 import { AGENT_TURN_PREFIXES } from "../../constants/prompt.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
-import { toCompactedSizes, toKeptCache, toPrompts } from "../kept.utils";
+import { toCompactedSizes, toKeptCache, toKeptDollars, toPrompts, toRecentList } from "../kept.utils";
 
 const TYPED_PROMPT = {
   text: "Rename the parser's entry point",
@@ -140,4 +140,32 @@ test("a kept cache reading with a field of another shape is no reading", () => {
   expect(toKeptCache("1h")).toBeNull();
   expect(toKeptCache(null)).toBeNull();
   expect(toKeptCache(undefined)).toBeNull();
+});
+
+test("kept dollars come back when they are a finite number of zero or more, else they are zero", () => {
+  expect(toKeptDollars(0.6)).toBe(0.6);
+  expect(toKeptDollars(0)).toBe(0);
+  expect(toKeptDollars(-0.000001)).toBe(0);
+  expect(toKeptDollars(Number.NaN)).toBe(0);
+  expect(toKeptDollars(Number.POSITIVE_INFINITY)).toBe(0);
+  expect(toKeptDollars("0.6")).toBe(0);
+  expect(toKeptDollars(null)).toBe(0);
+  expect(toKeptDollars(undefined)).toBe(0);
+});
+
+test("a stored recent list that is not a list is an empty list", () => {
+  expect(toRecentList(undefined)).toEqual([]);
+  expect(toRecentList(null)).toEqual([]);
+  expect(toRecentList("3,4")).toEqual([]);
+  expect(toRecentList({ 0: 3 })).toEqual([]);
+});
+
+test("a stored recent list keeps only its finite entries of zero or more", () => {
+  expect(toRecentList([3, 0, -0.000001, Number.NaN, Number.POSITIVE_INFINITY, "4", null, 4])).toEqual([3, 0, 4]);
+});
+
+test("a stored recent list longer than twenty keeps its last twenty entries", () => {
+  const counts = Array.from({ length: 25 }, (_, index) => index + 1);
+
+  expect(toRecentList(counts)).toEqual(counts.slice(5));
 });
