@@ -1,7 +1,7 @@
 import { expect, test } from "claude-code/testing";
 
 import { LEVELS } from "../../constants/view.constants";
-import { LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
+import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import type { CacheReading, ModelPrice } from "../../types/state.types";
 import { cacheNotice, isNearExpiry, lifetimeOf, timeLeftMs, toCacheReading } from "../cache.utils";
@@ -83,6 +83,14 @@ test("an expired cache names how long ago and the cost of the rebuild", () => {
   const atExpiry = cacheNotice({ cache: hourCacheEndingAt(NOW), now: NOW, tokens: TOKENS, price: FABLE });
 
   expect(atExpiry?.level).toBe(LEVELS.PAST);
+});
+
+test("a cache that expired days ago says so in days", () => {
+  const threeDaysAgo = hourCacheEndingAt(NOW - 3 * DAY_MS);
+
+  expect(cacheNotice({ cache: threeDaysAgo, now: NOW, tokens: TOKENS, price: FABLE })?.text).toBe(
+    `Cache expired 3 days ago: ${REBUILD}.`,
+  );
 });
 
 test("the notice starts when one sixth of the lifetime is left", () => {

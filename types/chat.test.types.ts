@@ -1,3 +1,6 @@
+import type { SessionPromptCache } from "claude-code";
+import type { MockClock } from "claude-code/testing";
+
 import type { UnknownRecord } from "./common.types";
 
 export type WrittenValue = {
@@ -8,9 +11,12 @@ export type WrittenValue = {
 export type FakeChat = {
   model: string;
   tokens: number;
+  estimatedTokens?: number;
+  promptCache?: SessionPromptCache;
   writtenTokens?: number;
   isCompactSkipped?: boolean;
   now?: number;
+  clock?: MockClock;
   keptBefore: UnknownRecord;
   kept: Record<string, WrittenValue>;
 };

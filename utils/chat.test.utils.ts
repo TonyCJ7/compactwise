@@ -1,4 +1,4 @@
-import type { On, SessionMessage } from "claude-code";
+import type { On, SessionContextBreakdown, SessionContextUsage, SessionMessage } from "claude-code";
 import type { Engine } from "claude-code/testing";
 
 import type { FakeChat } from "../types/chat.test.types";
@@ -10,6 +10,36 @@ export const FAKE_SESSION = {
 
 export const SUMMARY: SessionMessage[] = [{ role: "user", text: "A made-up summary of the chat.", toolUses: [] }];
 
+const quickBreakdownOf = (totalTokens: number): SessionContextBreakdown => ({
+  categories: [],
+  totalTokens,
+  maxTokens: FAKE_SESSION.window,
+  rawMaxTokens: FAKE_SESSION.window,
+  autocompactSource: "model-default",
+  percentage: 0,
+  gridRows: [],
+  model: "claude-fable-5-2",
+  memoryFiles: [],
+  mcpTools: [],
+  agents: [],
+  isAutoCompactEnabled: true,
+  apiUsage: null,
+});
+
+const contextOf = (chat: FakeChat): SessionContextUsage => {
+  if (chat.estimatedTokens === undefined) {
+    return {
+      window: FAKE_SESSION.window,
+      tokens: chat.tokens,
+    };
+  }
+
+  return {
+    window: FAKE_SESSION.window,
+    breakdown: quickBreakdownOf(chat.estimatedTokens),
+  };
+};
+
 // Each hook reads the chat object when it answers, so a test changes the size between prompts.
 export const fakeChat = (on: On, chat: FakeChat): void => {
   on("session.start", (_, e) => ({ cwd: e.cwd }));
@@ -17,11 +47,9 @@ export const fakeChat = (on: On, chat: FakeChat): void => {
   on("session.usage", () => ({
     value: {
       startedAt: 0,
-      context: {
-        window: FAKE_SESSION.window,
-        tokens: chat.tokens,
-      },
+      context: contextOf(chat),
       rateLimits: [],
+      promptCache: chat.promptCache,
     },
   }));
   on("session.compact", () => {
@@ -31,8 +59,13 @@ export const fakeChat = (on: On, chat: FakeChat): void => {
 
     return { messages: SUMMARY };
   });
-  on("clock.now", () => ({ value: chat.now ?? FAKE_SESSION.now }));
-  on("clock.every", () => ({ deny: "no timers in this test" }));
+
+  if (chat.clock === undefined) {
+    on("clock.now", () => ({ value: chat.now ?? FAKE_SESSION.now }));
+    on("clock.after", () => ({ deny: "no timers in this test" }));
+    on("clock.every", () => ({ deny: "no timers in this test" }));
+  }
+
   on("state.get", { plugin: "compactwise" }, async (_, e, next) => {
     const stored = await next(e);
 

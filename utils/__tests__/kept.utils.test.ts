@@ -1,7 +1,8 @@
 import { expect, test } from "claude-code/testing";
 
 import { AGENT_TURN_PREFIXES } from "../../constants/prompt.constants";
-import { toCompactedSizes, toPrompts } from "../kept.utils";
+import { CACHE_LIFETIMES } from "../../constants/price.constants";
+import { toCompactedSizes, toKeptCache, toPrompts } from "../kept.utils";
 
 const TYPED_PROMPT = {
   text: "Rename the parser's entry point",
@@ -11,6 +12,11 @@ const TYPED_PROMPT = {
 const SIZES = {
   contextTokens: 100000,
   writtenTokens: 75000,
+};
+const CACHE = {
+  lifetime: CACHE_LIFETIMES.ONE_HOUR,
+  expiresAt: 5000000000,
+  isWarm: true,
 };
 
 test("a kept log that is not a list is an empty log", () => {
@@ -105,4 +111,33 @@ test("compacted sizes that are not an object, or have a field missing or below z
   expect(toCompactedSizes([SIZES])).toBeNull();
   expect(toCompactedSizes(null)).toBeNull();
   expect(toCompactedSizes(undefined)).toBeNull();
+});
+
+test("a kept cache reading comes back equal when each field has its shape", () => {
+  const fiveMinutesCold = {
+    lifetime: CACHE_LIFETIMES.FIVE_MINUTES,
+    expiresAt: null,
+    isWarm: false,
+  };
+
+  expect(toKeptCache(CACHE)).toEqual(CACHE);
+  expect(toKeptCache(fiveMinutesCold)).toEqual(fiveMinutesCold);
+  expect(toKeptCache({ ...CACHE, expiresAt: 0 })).toEqual({ ...CACHE, expiresAt: 0 });
+});
+
+test("a kept cache reading with a field of another shape is no reading", () => {
+  const { expiresAt: _dropped, ...noExpiry } = CACHE;
+
+  expect(toKeptCache({ ...CACHE, expiresAt: -1 })).toBeNull();
+  expect(toKeptCache({ ...CACHE, expiresAt: Number.NaN })).toBeNull();
+  expect(toKeptCache({ ...CACHE, expiresAt: "5000000000" })).toBeNull();
+  expect(toKeptCache(noExpiry)).toBeNull();
+  expect(toKeptCache({ ...CACHE, lifetime: "2h" })).toBeNull();
+  expect(toKeptCache({ ...CACHE, lifetime: 3600000 })).toBeNull();
+  expect(toKeptCache({ ...CACHE, isWarm: "true" })).toBeNull();
+  expect(toKeptCache({ ...CACHE, isWarm: 1 })).toBeNull();
+  expect(toKeptCache([CACHE])).toBeNull();
+  expect(toKeptCache("1h")).toBeNull();
+  expect(toKeptCache(null)).toBeNull();
+  expect(toKeptCache(undefined)).toBeNull();
 });

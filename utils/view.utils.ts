@@ -1,6 +1,6 @@
 import type { RenderSurface } from "claude-code";
 
-import { LEVEL_COLORS, LEVELS, SURFACES, TERMINAL_LEVEL_COLORS } from "../constants/view.constants";
+import { ESTIMATE_MARK, LEVEL_COLORS, LEVELS, SURFACES, TERMINAL_LEVEL_COLORS } from "../constants/view.constants";
 import type { MayBeUndefined } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
 import type { CacheReading, ContextReading, MayBeNull, ModelPrice } from "../types/state.types";
@@ -15,7 +15,13 @@ const isNearlyFull = ({ tokens, window }: ContextReading): boolean => {
   return percentOf(tokens, window) >= FULL_PERCENT;
 };
 
-const cacheStatusOf = (cache: MayBeNull<CacheReading>, now: number): MayBeNull<Note> => {
+const markedIf = (isMarked: boolean, text: string): string => {
+  return isMarked
+    ? `${ESTIMATE_MARK}${text}`
+    : text;
+};
+
+const cacheStatusOf = (cache: MayBeNull<CacheReading>, now: number, isMeasured: boolean): MayBeNull<Note> => {
   if (cache === null) {
     return null;
   }
@@ -40,7 +46,7 @@ const cacheStatusOf = (cache: MayBeNull<CacheReading>, now: number): MayBeNull<N
     level: isNearExpiry(cache.lifetime, timeLeft)
       ? LEVELS.NEAR
       : LEVELS.CALM,
-    text: `${cache.lifetime} cache ${formatShortMinutes(timeLeft)}`,
+    text: `${cache.lifetime} cache ${markedIf(!isMeasured, formatShortMinutes(timeLeft))}`,
   };
 };
 
@@ -88,7 +94,7 @@ const noticesOf = (snapshot: Snapshot, price: MayBeUndefined<ModelPrice>, isWork
 };
 
 export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<BandView> => {
-  const { tokens, window } = snapshot.context;
+  const { tokens, window, isEstimated } = snapshot.context;
 
   if (window <= 0) {
     return null;
@@ -104,12 +110,13 @@ export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<
       level: LEVELS.NOTE,
       text: `${formatDollars(readDollars(tokens, price))}/req`,
     };
+  const size = markedIf(isEstimated, formatTokens(tokens));
 
   return {
     level,
     share: Math.min(1, tokens / window),
-    figure: `${formatTokens(tokens)} of ${formatTokens(window)} · ${percentOf(tokens, window)}%`,
-    cache: cacheStatusOf(snapshot.cache, snapshot.now),
+    figure: `${size} of ${formatTokens(window)} · ${percentOf(tokens, window)}%`,
+    cache: cacheStatusOf(snapshot.cache, snapshot.now, snapshot.isCacheMeasured),
     cost,
     notices: noticesOf(snapshot, price, isWorking),
   };

@@ -1,5 +1,6 @@
+import { CACHE_LIFETIMES_NAMES } from "../constants/price.constants";
 import type { MayBeUndefined, UnknownRecord } from "../types/common.types";
-import type { CompactedSizes, MayBeNull, PromptRecord } from "../types/state.types";
+import type { CacheLifetime, CacheReading, CompactedSizes, MayBeNull, PromptRecord } from "../types/state.types";
 
 const isRecord = (value: unknown): value is UnknownRecord => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -11,6 +12,10 @@ const isRequestCount = (value: unknown): value is number => {
 
 const isZeroOrMore = (value: unknown): value is number => {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+};
+
+const isCacheLifetime = (value: unknown): value is CacheLifetime => {
+  return CACHE_LIFETIMES_NAMES.some((lifetime) => lifetime === value);
 };
 
 const toPrompt = (kept: unknown): MayBeUndefined<PromptRecord> => {
@@ -47,5 +52,21 @@ export const toCompactedSizes = (kept: unknown): MayBeNull<CompactedSizes> => {
   return {
     contextTokens: kept.contextTokens,
     writtenTokens: kept.writtenTokens,
+  };
+};
+
+export const toKeptCache = (kept: unknown): MayBeNull<CacheReading> => {
+  if (!isRecord(kept) || !isCacheLifetime(kept.lifetime) || typeof kept.isWarm !== "boolean") {
+    return null;
+  }
+
+  if (kept.expiresAt !== null && !isZeroOrMore(kept.expiresAt)) {
+    return null;
+  }
+
+  return {
+    lifetime: kept.lifetime,
+    expiresAt: kept.expiresAt,
+    isWarm: kept.isWarm,
   };
 };

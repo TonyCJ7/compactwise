@@ -1,11 +1,26 @@
-import type { EngineInterface, PluginOptions } from "claude-code";
+import type { EngineInterface, PluginOptions, SessionContextUsage, Timer } from "claude-code";
 
-import { setCache, setFixedPartTokens, setModel, setNow, updateContext } from "../state/chat.state";
+import { SETTLE_MS } from "../constants/view.constants";
+import {
+  readChatState,
+  setCache,
+  setCacheMeasured,
+  setFixedPartTokens,
+  setModel,
+  setNow,
+  updateContext,
+} from "../state/chat.state";
 import { setOptions } from "../state/setting.state";
+import type { MayBeUndefined } from "../types/common.types";
 import type { ModOptions } from "../types/state.types";
 import { fixedPartOf } from "./budget.utils";
 import { toCacheReading } from "./cache.utils";
 import { readExtraPrices } from "./price.utils";
+
+// Never "full": it sends dozens of count requests and, with no network, can fail to return for minutes.
+const QUICK_BREAKDOWN = { breakdown: "summary" } as const;
+
+let settleTimer: MayBeUndefined<Timer>;
 
 export const toModOptions = (options: PluginOptions): ModOptions => {
   return {
@@ -14,19 +29,53 @@ export const toModOptions = (options: PluginOptions): ModOptions => {
   };
 };
 
-export async function startChat($: EngineInterface, modOptions: ModOptions): Promise<void> {
-  const { context, promptCache } = await $.session.usage({ breakdown: "summary" });
-  const tokens = context.tokens ?? context.breakdown?.totalTokens;
+async function writeSize($: EngineInterface, context: SessionContextUsage): Promise<void> {
+  const estimatedTokens = context.breakdown?.totalTokens;
 
-  await setOptions($, modOptions);
-  await updateContext($, { window: context.window });
-
-  if (tokens !== undefined) {
-    await updateContext($, { tokens });
+  if (context.tokens !== undefined) {
+    await updateContext($, {
+      tokens: context.tokens,
+      isEstimated: false,
+    });
+  } else if (estimatedTokens !== undefined) {
+    await updateContext($, {
+      tokens: estimatedTokens,
+      isEstimated: true,
+    });
   }
 
   await setFixedPartTokens($, fixedPartOf(context.breakdown));
+}
+
+export async function refreshEstimatedSize($: EngineInterface): Promise<void> {
+  const { context } = await readChatState($);
+
+  if (!context.isEstimated) {
+    return;
+  }
+
+  const usage = await $.session.usage(QUICK_BREAKDOWN);
+
+  await writeSize($, usage.context);
+}
+
+export async function startChat($: EngineInterface, modOptions: ModOptions): Promise<void> {
+  const { context, promptCache } = await $.session.usage(QUICK_BREAKDOWN);
+
+  await setOptions($, modOptions);
+  await updateContext($, { window: context.window });
+  await writeSize($, context);
   await setModel($, await $.session.model());
-  await setCache($, toCacheReading(promptCache));
+  await setCacheMeasured($, promptCache !== undefined);
+
+  if (promptCache !== undefined) {
+    await setCache($, toCacheReading(promptCache));
+  }
+
   await setNow($, await $.clock.now());
+
+  settleTimer?.cancel();
+  settleTimer = $.clock.after(SETTLE_MS, async () => {
+    await refreshEstimatedSize($);
+  });
 }

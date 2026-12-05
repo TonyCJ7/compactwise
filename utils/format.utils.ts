@@ -1,4 +1,4 @@
-import { MINUTE_MS } from "../constants/cache.constants";
+import { AGE_IN_DAYS_FROM_MS, DAY_MS, HOUR_MS, MINUTE_MS } from "../constants/cache.constants";
 import { PROMPT_PREVIEW_CHARACTERS, SMALLEST_SHOWN_DOLLARS } from "../constants/view.constants";
 
 const LEADING_EDITOR_BLOCKS = /^(?:\s*<(ide_selection|ide_opened_file)>[\s\S]*?<\/\1>)+/;
@@ -36,6 +36,22 @@ export const formatMinutes = (ms: number): string => {
 
 export const formatShortMinutes = (ms: number): string => {
   return `${wholeMinutesOf(ms)}m`;
+};
+
+const wholeUnitsDownOf = (ms: number, unitMs: number): number => {
+  return Math.max(1, Math.floor(ms / unitMs));
+};
+
+export const formatAge = (ms: number): string => {
+  if (ms < HOUR_MS) {
+    return `${wholeUnitsDownOf(ms, MINUTE_MS)} min`;
+  }
+
+  if (ms < AGE_IN_DAYS_FROM_MS) {
+    return `${wholeUnitsDownOf(ms, HOUR_MS)} h`;
+  }
+
+  return `${wholeUnitsDownOf(ms, DAY_MS)} days`;
 };
 
 export const percentOf = (tokens: number, window: number): number => {

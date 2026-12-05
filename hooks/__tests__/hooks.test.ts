@@ -1,7 +1,8 @@
 import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
-import { SUMMARY, fakeChat, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
+import { CACHE_LIFETIMES } from "../../constants/price.constants";
+import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
 import { toCompactedSizes, toPrompts } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
 import type { FakeChat } from "../../types/chat.test.types";
@@ -224,6 +225,52 @@ test("starting a chat writes its plain values and no kept value", async ($, on) 
   fakeChat(on, chat);
   await startSession($);
 
-  expect(Object.keys(chat.kept).sort()).toEqual(["cache", "context", "fixedPartTokens", "model", "now", "options"]);
+  expect(Object.keys(chat.kept).sort()).toEqual([
+    "context",
+    "fixedPartTokens",
+    "isCacheMeasured",
+    "model",
+    "now",
+    "options",
+  ]);
   expect(keysWrittenWithLasts(chat)).toEqual([]);
+});
+
+test("every write of the cache reading is kept with the chat", async ($, on) => {
+  const chat = largeChat();
+  const reading = {
+    isWarm: true,
+    expiresAt: 5000000000,
+    ttl: CACHE_LIFETIMES.ONE_HOUR,
+  };
+
+  chat.promptCache = reading;
+  fakeChat(on, chat);
+  on("session.measure", (_, e) => ({ changed: e.changed }));
+  await startSession($);
+
+  expect(chat.kept.cache?.hasLasts).toBe(true);
+
+  delete chat.kept.cache;
+  await $.session.measure({
+    context: {
+      window: FAKE_SESSION.window,
+      tokens: LARGE_CONTEXT,
+    },
+    rateLimits: [],
+    promptCache: {
+      ...reading,
+      expiresAt: reading.expiresAt + 1,
+    },
+    changed: ["promptCache"],
+  });
+
+  expect(chat.kept.cache).toEqual({
+    value: {
+      lifetime: CACHE_LIFETIMES.ONE_HOUR,
+      expiresAt: reading.expiresAt + 1,
+      isWarm: true,
+    },
+    hasLasts: true,
+  });
 });

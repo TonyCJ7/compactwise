@@ -2,6 +2,7 @@ import { expect, test } from "claude-code/testing";
 
 import { PROMPT_PREVIEW_CHARACTERS } from "../../constants/view.constants";
 import {
+  formatAge,
   formatDollars,
   formatMinutes,
   formatShortMinutes,
@@ -63,6 +64,21 @@ test("short minutes are whole, at least one, and end in m", () => {
   expect(formatShortMinutes(90000)).toBe("2m");
   expect(formatShortMinutes(1)).toBe("1m");
   expect(formatShortMinutes(0)).toBe("1m");
+});
+
+test("an age is whole minutes under an hour, whole hours under two days, then whole days", () => {
+  const minute = 60000;
+  const hour = 60 * minute;
+
+  expect(formatAge(0)).toBe("1 min");
+  expect(formatAge(59 * minute)).toBe("59 min");
+  expect(formatAge(60 * minute - 1)).toBe("59 min");
+  expect(formatAge(60 * minute)).toBe("1 h");
+  expect(formatAge(47 * hour)).toBe("47 h");
+  expect(formatAge(48 * hour - 1)).toBe("47 h");
+  expect(formatAge(48 * hour)).toBe("2 days");
+  expect(formatAge(72 * hour)).toBe("3 days");
+  expect(formatAge(72 * hour + 23 * hour)).toBe("3 days");
 });
 
 test("the share of the window is a whole percent, and zero when there is no window", () => {

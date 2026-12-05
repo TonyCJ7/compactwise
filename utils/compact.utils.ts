@@ -8,6 +8,7 @@ import type { MayBeUndefined } from "../types/common.types";
 export async function afterCompact($: EngineInterface, tokensAfter: MayBeUndefined<number>): Promise<void> {
   await setPromptLog($, []);
   await setAwaitingCompactedSize($, true);
+  await updateContext($, { isEstimated: true });
 
   if (tokensAfter !== undefined) {
     await updateContext($, { tokens: tokensAfter });

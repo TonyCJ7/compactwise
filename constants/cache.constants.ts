@@ -8,3 +8,9 @@ export const LIFETIME_MS = {
 export const EXPIRY_NOTICE_SHARE = 1 / 6;
 
 export const MINUTE_MS = 60000;
+
+export const HOUR_MS = 60 * MINUTE_MS;
+
+export const DAY_MS = 24 * HOUR_MS;
+
+export const AGE_IN_DAYS_FROM_MS = 2 * DAY_MS;

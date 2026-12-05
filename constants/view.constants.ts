@@ -29,7 +29,11 @@ export const PROMPT_PREVIEW_CHARACTERS = 60;
 
 export const SMALLEST_SHOWN_DOLLARS = 0.01;
 
+export const ESTIMATE_MARK = "~";
+
 export const TICK_MS = MINUTE_MS;
+
+export const SETTLE_MS = 3000;
 
 export const TERMINAL_BAR_TRACK = "subtle";
 

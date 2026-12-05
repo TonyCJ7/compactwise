@@ -45,6 +45,18 @@ One row above the prompt:
 
 The bar is red when the context is 90% full or more.
 
+A `~` in front of a figure means it is an estimate:
+
+- `~60.2K of 1M`: Claude Code has not measured the context yet. This happens when a chat starts or is resumed, and
+  right after a compact. The figure is Claude Code's quick estimate, and it can differ from what `/context` shows. The
+  mod reads it again three seconds after the start, when the MCP servers have had time to connect. The mark goes after
+  the next request.
+- `1h cache ~12m`: the time comes from before the chat was resumed. Claude Code has not read the cache in this session
+  yet, so the cache may already be gone. The mark goes after the next request.
+
+A resumed chat shows the state of its cache before the first prompt. When the cache expired while the chat was closed,
+the row reads `1h cache expired`, and the note says how long ago, for example "3 days ago".
+
 Under the row, a note can appear:
 
 - The prompt cache is about to expire, or has expired. The next request then writes the whole context to the cache
@@ -80,8 +92,9 @@ Set these when you install the mod, or later in `/config`.
 ## What the mod stores
 
 In this version the mod stores data only in the chat's own transcript, which Claude Code keeps on your computer. It
-holds the list of prompts since the last compact, with the number of requests and the cost of each, and the sizes
-measured after the last compact. With "Keep the first words of each prompt" turned off, no prompt text is kept.
+holds the list of prompts since the last compact, with the number of requests and the cost of each, the sizes measured
+after the last compact, and the last reading of the prompt cache. With "Keep the first words of each prompt" turned
+off, no prompt text is kept.
 
 Nothing is stored in the mod's own store. The mod sends nothing anywhere.
 

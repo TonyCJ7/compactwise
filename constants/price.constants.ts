@@ -5,6 +5,8 @@ export const CACHE_LIFETIMES = {
   ONE_HOUR: "1h",
 } as const satisfies Record<string, CacheLifetime>;
 
+export const CACHE_LIFETIMES_NAMES = Object.values(CACHE_LIFETIMES);
+
 export const WRITE_MULTIPLIERS = {
   [CACHE_LIFETIMES.FIVE_MINUTES]: 1.25,
   [CACHE_LIFETIMES.ONE_HOUR]: 2,

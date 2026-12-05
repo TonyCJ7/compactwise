@@ -2,7 +2,14 @@ import type { PluginState } from "claude-code";
 
 export type Snapshot = PluginState["compactwise"];
 
-export type ChatStateKey = "context" | "model" | "fixedPartTokens" | "cache" | "now" | "isTurnRunning";
+export type ChatStateKey =
+  | "context"
+  | "model"
+  | "fixedPartTokens"
+  | "cache"
+  | "isCacheMeasured"
+  | "now"
+  | "isTurnRunning";
 
 export type ChatState = Pick<Snapshot, ChatStateKey>;
 

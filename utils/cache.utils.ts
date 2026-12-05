@@ -6,7 +6,7 @@ import { LEVELS, SMALLEST_SHOWN_DOLLARS } from "../constants/view.constants";
 import type { MayBeUndefined } from "../types/common.types";
 import type { CacheLifetime, CacheReading, MayBeNull } from "../types/state.types";
 import type { CacheNoticeInput, Note } from "../types/view.types";
-import { formatDollars, formatMinutes, formatTokens } from "./format.utils";
+import { formatAge, formatDollars, formatMinutes, formatTokens } from "./format.utils";
 import { writeDollars } from "./price.utils";
 
 export const toCacheReading = (promptCache: MayBeUndefined<SessionPromptCache>): MayBeNull<CacheReading> => {
@@ -57,7 +57,7 @@ export const cacheNotice = ({ cache, now, tokens, price }: CacheNoticeInput): Ma
   if (timeLeft <= 0) {
     return {
       level: LEVELS.PAST,
-      text: `Cache expired ${formatMinutes(-timeLeft)} ago: ${rebuild}.`,
+      text: `Cache expired ${formatAge(-timeLeft)} ago: ${rebuild}.`,
     };
   }
 

@@ -1,6 +1,6 @@
 import { expect, test } from "claude-code/testing";
 
-import { LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
+import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { LEVELS } from "../../constants/view.constants";
 import type { Snapshot } from "../../types/snapshot.types";
@@ -17,10 +17,12 @@ const chatAt = (tokens: number, change: Partial<Snapshot> = {}): Snapshot => {
     context: {
       tokens,
       window: WINDOW,
+      isEstimated: false,
     },
     model: "claude-fable-5-2",
     fixedPartTokens: null,
     cache: null,
+    isCacheMeasured: true,
     now: NOW,
     isTurnRunning: false,
     compactedSizes: null,
@@ -74,6 +76,7 @@ test("the band is not drawn while the window is unknown", () => {
     context: {
       tokens: LARGE_CONTEXT,
       window: 0,
+      isEstimated: false,
     },
   });
 
@@ -218,6 +221,49 @@ test("the band is red and says auto-compact is close from the size that reads 90
     {
       level: LEVELS.PAST,
       text: "Context is 90% full. Auto-compact is close.",
+    },
+  ]);
+});
+
+test("a size that is an estimate is marked in the figure and not in the cost", () => {
+  const estimated = chatAt(60200, {
+    context: {
+      tokens: 60200,
+      window: WINDOW,
+      isEstimated: true,
+    },
+  });
+  const view = readBandView(estimated, false);
+
+  expect(view?.figure).toBe("~60.2K of 1M · 6%");
+  expect(view?.cost?.text).toBe("$0.01/req");
+  expect(readBandView(chatAt(60200), false)?.figure).toBe("60.2K of 1M · 6%");
+});
+
+test("a cache time carried over from before a resume is marked until this process measures the cache", () => {
+  const carried = chatAt(LARGE_CONTEXT, {
+    cache: cacheEndingIn(12 * MINUTE_MS),
+    isCacheMeasured: false,
+  });
+  const measured = chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(12 * MINUTE_MS) });
+  const carriedPast = chatAt(LARGE_CONTEXT, {
+    cache: cacheEndingIn(-3 * DAY_MS),
+    isCacheMeasured: false,
+  });
+
+  expect(readBandView(carried, false)?.cache).toEqual({
+    level: LEVELS.CALM,
+    text: "1h cache ~12m",
+  });
+  expect(readBandView(measured, false)?.cache?.text).toBe("1h cache 12m");
+  expect(readBandView(carriedPast, false)?.cache).toEqual({
+    level: LEVELS.PAST,
+    text: "1h cache expired",
+  });
+  expect(readBandView(carriedPast, false)?.notices).toEqual([
+    {
+      level: LEVELS.PAST,
+      text: `Cache expired 3 days ago: ${REBUILD}.`,
     },
   ]);
 });

@@ -6,6 +6,7 @@ export type CacheLifetime = "5m" | "1h";
 export type ContextReading = {
   tokens: number;
   window: number;
+  isEstimated: boolean;
 };
 
 export type CacheReading = {
@@ -50,6 +51,7 @@ declare module "claude-code" {
       model: MayBeNull<string>;
       fixedPartTokens: MayBeNull<number>;
       cache: MayBeNull<CacheReading>;
+      isCacheMeasured: boolean;
       now: number;
       isTurnRunning: boolean;
       compactedSizes: MayBeNull<CompactedSizes>;

@@ -23,7 +23,10 @@ export function onTurnStep(on: On): void {
       ? 0
       : usageDollars(usage, price, lifetimeOf(cache));
 
-    await updateContext($, { tokens });
+    await updateContext($, {
+      tokens,
+      isEstimated: false,
+    });
     await setModel($, usage.model);
     await addRequestToRunningTurn($, dollars);
 

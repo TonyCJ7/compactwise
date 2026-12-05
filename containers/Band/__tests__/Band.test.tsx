@@ -1,12 +1,19 @@
-import { expect, test } from "claude-code/testing";
+import { expect, mock, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 import type { On, RenderSurface } from "claude-code";
 
-import { LIFETIME_MS, MINUTE_MS } from "../../../constants/cache.constants";
+import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../../constants/price.constants";
-import { LEVEL_COLORS, LEVELS, TERMINAL_BAR_TRACK, TERMINAL_LEVEL_COLORS } from "../../../constants/view.constants";
+import {
+  LEVEL_COLORS,
+  LEVELS,
+  SETTLE_MS,
+  TERMINAL_BAR_TRACK,
+  TERMINAL_LEVEL_COLORS,
+  TICK_MS,
+} from "../../../constants/view.constants";
 import { mountBand } from "../../../utils/band.test.utils";
-import { FAKE_SESSION, fakeChat, sendPrompt } from "../../../utils/chat.test.utils";
+import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt } from "../../../utils/chat.test.utils";
 import type { FakeChat } from "../../../types/chat.test.types";
 
 const SURFACES = ["terminal", "vscode"] as const;
@@ -15,6 +22,8 @@ const SURFACE_COLORS = [
   ["terminal", TERMINAL_LEVEL_COLORS],
   ["vscode", LEVEL_COLORS],
 ] as const;
+const RESUMED_AT = 5000000000;
+const ESTIMATED_FIGURE = /^~/;
 
 const chatAt = (tokens: number, model = "claude-fable-5-2"): FakeChat => ({
   model,
@@ -26,6 +35,35 @@ const chatAt = (tokens: number, model = "claude-fable-5-2"): FakeChat => ({
 const startChat = async ($: Engine, surface: RenderSurface): Promise<void> => {
   await $.session.start({ cwd: "/", surface, isInteractive: true });
   await sendPrompt($, `on-${surface}`, "Rename the parser's entry point");
+};
+
+const resumedChat = (keptExpiresAt: number): FakeChat => ({
+  ...chatAt(400000),
+  now: RESUMED_AT,
+  keptBefore: {
+    cache: {
+      lifetime: CACHE_LIFETIMES.ONE_HOUR,
+      expiresAt: keptExpiresAt,
+      isWarm: true,
+    },
+  },
+});
+
+const resumeChat = async ($: Engine): Promise<void> => {
+  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+};
+
+const settlingChat = (on: On): FakeChat => ({
+  ...chatAt(66000),
+  estimatedTokens: 55000,
+  clock: mock.clock(on, { now: FAKE_SESSION.now }),
+});
+
+const expectFigure = async ($: Engine, figure: string): Promise<void> => {
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: figure })).toBeDefined();
+  await band.unmount();
 };
 
 const answerMeasure = (on: On): void => {
@@ -208,3 +246,176 @@ test(
     }
   },
 );
+
+test("a resumed chat whose kept cache expired days ago shows it before the first prompt", async ($, on) => {
+  fakeChat(on, resumedChat(RESUMED_AT - 3 * DAY_MS));
+  await resumeChat($);
+
+  const band = await mountBand($, "terminal");
+  const notice = "Cache expired 3 days ago: the next prompt rebuilds all 400K, an estimated $6.40 at list price.";
+
+  expect((await band.find({ type: "Text", text: /1h cache expired/ }))?.props.color).toBe(
+    TERMINAL_LEVEL_COLORS[LEVELS.PAST],
+  );
+  expect(await band.find({ type: "Text", text: notice })).toBeDefined();
+  await band.unmount();
+});
+
+test("a kept cache time still ahead is marked until the engine measures the cache", async ($, on) => {
+  const chat = resumedChat(RESUMED_AT + 12 * MINUTE_MS);
+
+  fakeChat(on, chat);
+  answerMeasure(on);
+  await resumeChat($);
+
+  const resumed = await mountBand($, "terminal");
+
+  expect(await resumed.find({ type: "Text", text: /1h cache ~12m/ })).toBeDefined();
+  await resumed.unmount();
+  await measureCache($, chat, RESUMED_AT + 42 * MINUTE_MS);
+
+  const measured = await mountBand($, "terminal");
+
+  expect(await measured.find({ type: "Text", text: /1h cache 42m/ })).toBeDefined();
+  expect(await measured.find({ type: "Text", text: /~/ })).toBeUndefined();
+  await measured.unmount();
+});
+
+test("the engine's own cache reading at the start wins over the kept one", async ($, on) => {
+  const chat = resumedChat(RESUMED_AT - 3 * DAY_MS);
+
+  chat.promptCache = {
+    isWarm: true,
+    expiresAt: RESUMED_AT + 42 * MINUTE_MS,
+    ttl: CACHE_LIFETIMES.ONE_HOUR,
+  };
+  fakeChat(on, chat);
+  await resumeChat($);
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: /1h cache 42m/ })).toBeDefined();
+  expect(await band.find({ type: "Text", text: /expired|~/ })).toBeUndefined();
+  await band.unmount();
+});
+
+test("a kept cache reading of another shape is read as no reading", async ($, on) => {
+  const chat = resumedChat(RESUMED_AT - 3 * DAY_MS);
+
+  chat.keptBefore.cache = {
+    lifetime: "2h",
+    expiresAt: RESUMED_AT - 3 * DAY_MS,
+    isWarm: true,
+  };
+  fakeChat(on, chat);
+  await resumeChat($);
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: "400K of 1M · 40%" })).toBeDefined();
+  expect(await band.find({ type: "Text", text: /cache/i })).toBeUndefined();
+  await band.unmount();
+});
+
+test("a chat with no kept cache and no reading has no cache part", async ($, on) => {
+  fakeChat(on, chatAt(400000));
+  await resumeChat($);
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: "400K of 1M · 40%" })).toBeDefined();
+  expect(await band.find({ type: "Text", text: /cache/ })).toBeUndefined();
+  await band.unmount();
+});
+
+test("an estimated size is marked until a request measures it, and again after a compaction", async ($, on) => {
+  const chat: FakeChat = {
+    ...chatAt(70400),
+    estimatedTokens: 60200,
+  };
+
+  fakeChat(on, chat);
+  answerMeasure(on);
+  await resumeChat($);
+
+  const estimated = await mountBand($, "terminal");
+
+  expect(await estimated.find({ type: "Text", text: "~60.2K of 1M · 6%" })).toBeDefined();
+  expect(await estimated.find({ type: "Text", text: "$0.01/req" })).toBeDefined();
+  await estimated.unmount();
+  await sendPrompt($, "one", "Rename the parser's entry point");
+
+  const measured = await mountBand($, "terminal");
+
+  expect(await measured.find({ type: "Text", text: "70.4K of 1M · 7%" })).toBeDefined();
+  expect(await measured.find({ type: "Text", text: ESTIMATED_FIGURE })).toBeUndefined();
+  await measured.unmount();
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+
+  const compacted = await mountBand($, "terminal");
+
+  expect(await compacted.find({ type: "Text", text: ESTIMATED_FIGURE })).toBeDefined();
+  await compacted.unmount();
+  await $.session.measure({
+    context: {
+      window: FAKE_SESSION.window,
+      tokens: 50000,
+    },
+    rateLimits: [],
+    changed: ["context"],
+  });
+
+  const measuredByEngine = await mountBand($, "terminal");
+
+  expect(await measuredByEngine.find({ type: "Text", text: "50K of 1M · 5%" })).toBeDefined();
+  expect(await measuredByEngine.find({ type: "Text", text: ESTIMATED_FIGURE })).toBeUndefined();
+  await measuredByEngine.unmount();
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+  await sendPrompt($, "two", "Carry on");
+
+  const afterRequest = await mountBand($, "terminal");
+
+  expect(await afterRequest.find({ type: "Text", text: ESTIMATED_FIGURE })).toBeUndefined();
+  await afterRequest.unmount();
+});
+
+test("the size is read again once the start has settled, and keeps its mark", async ($, on) => {
+  const chat = settlingChat(on);
+
+  fakeChat(on, chat);
+  await resumeChat($);
+  await expectFigure($, "~55K of 1M · 6%");
+  chat.estimatedTokens = 64000;
+  await chat.clock?.advance(SETTLE_MS - 1);
+  await expectFigure($, "~55K of 1M · 6%");
+  await chat.clock?.advance(1);
+  await expectFigure($, "~64K of 1M · 6%");
+});
+
+test("a request answered before the start has settled keeps its measured size", async ($, on) => {
+  const chat = settlingChat(on);
+
+  fakeChat(on, chat);
+  await resumeChat($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+  chat.estimatedTokens = 64000;
+  await chat.clock?.advance(SETTLE_MS);
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: "66K of 1M · 7%" })).toBeDefined();
+  expect(await band.find({ type: "Text", text: ESTIMATED_FIGURE })).toBeUndefined();
+  await band.unmount();
+});
+
+test("the minute tick reads an estimated size again", async ($, on) => {
+  const chat = settlingChat(on);
+
+  fakeChat(on, chat);
+  await resumeChat($);
+  await chat.clock?.advance(SETTLE_MS);
+  await expectFigure($, "~55K of 1M · 6%");
+  chat.estimatedTokens = 64000;
+  await chat.clock?.advance(TICK_MS - SETTLE_MS);
+  await expectFigure($, "~64K of 1M · 6%");
+});
