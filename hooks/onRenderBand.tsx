@@ -1,19 +1,18 @@
 import type { EngineInterface, On } from "claude-code";
 
 import { COMPACT_KINDS } from "../constants/compact.constants";
-import { BAND_ACTIONS, DETAILS_PANE_ID, DETAILS_PANE_TITLE } from "../constants/view.constants";
+import { BAND_ACTIONS, DETAILS_PANE_ID, DETAILS_PANE_TITLE, MODE_BY_ACTION } from "../constants/view.constants";
 import { Band } from "../containers/Band";
-import { setSettings } from "../state/setting.state";
 import type { BandAction } from "../types/view.types";
 import { compactToastOf, runModCompact } from "../utils/compact.utils";
+import { changeSettings, refreshSettings } from "../utils/setting.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
-import { readSettings } from "../utils/store.utils";
 import { readBandView } from "../utils/view.utils";
 
 async function runBandAction($: EngineInterface, action: BandAction): Promise<void> {
   switch (action) {
     case BAND_ACTIONS.DETAILS: {
-      await setSettings($, await readSettings($));
+      await refreshSettings($);
       await $.ui.open({
         id: DETAILS_PANE_ID,
         title: DETAILS_PANE_TITLE,
@@ -30,6 +29,14 @@ async function runBandAction($: EngineInterface, action: BandAction): Promise<vo
       if (toast !== null) {
         $.ui.toast(toast);
       }
+
+      return;
+    }
+
+    case BAND_ACTIONS.MODE_OFF:
+    case BAND_ACTIONS.MODE_ASK:
+    case BAND_ACTIONS.MODE_AUTO: {
+      await changeSettings($, { mode: MODE_BY_ACTION[action] });
 
       return;
     }

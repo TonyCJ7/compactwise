@@ -1,8 +1,11 @@
-import type { RenderSurface } from "claude-code";
+import type { RenderSurface, Space } from "claude-code";
 
 import {
+  AUTO_COMPACT_NOTICE,
   BAND_ACTIONS,
   CACHE_DOT,
+  CHECKED_MARK,
+  CHOSEN_MARK,
   COMPACT_NOW_LABEL,
   COMPACTING_TEXT,
   DETAILS_ACTIONS,
@@ -12,9 +15,15 @@ import {
   IDLE_SETTING_TEXT,
   LEVEL_COLORS,
   LEVELS,
+  MODE_ACTIONS_NAMES,
+  MODE_BY_ACTION,
+  MODE_LABELS,
+  MODE_SETTING_LABEL,
   NO_PROMPT_TEXT,
+  NOT_CHOSEN_MARK,
   SURFACES,
   TERMINAL_LEVEL_COLORS,
+  UNCHECKED_MARK,
 } from "../constants/view.constants";
 import type { Budget } from "../types/budget.types";
 import type { MayBeUndefined } from "../types/common.types";
@@ -29,6 +38,7 @@ import type {
 } from "../types/state.types";
 import type {
   BandButton,
+  BandQuestion,
   BandView,
   DetailsRow,
   DetailsView,
@@ -52,6 +62,7 @@ import { findPrice, readDollars, writeDollars } from "./price.utils";
 
 const RAISE_WINDOW_TEXT = " Raise the auto-compact window to go on.";
 const MODEL_VENDOR_PREFIX = /^claude-/;
+const ROW_GAP = "xs";
 
 const markedIf = (isMarked: boolean, text: string): string => {
   return isMarked
@@ -204,6 +215,20 @@ const buttonsOf = (budget: MayBeNull<Budget>, isCompacting: boolean, isWorking: 
   ];
 };
 
+const questionOf = ({ isQuestionShown, settings }: Snapshot): MayBeNull<BandQuestion> => {
+  if (!isQuestionShown || settings.mode !== null) {
+    return null;
+  }
+
+  return {
+    text: AUTO_COMPACT_NOTICE,
+    buttons: MODE_ACTIONS_NAMES.map((action) => ({
+      action,
+      label: MODE_LABELS[MODE_BY_ACTION[action]],
+    })),
+  };
+};
+
 export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<BandView> => {
   const { context, isCompacting } = snapshot;
   const { tokens, window, isEstimated } = context;
@@ -233,6 +258,7 @@ export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<
     overspend: overspendOf(budget, isCompacting),
     buttons: buttonsOf(budget, isCompacting, isWorking),
     notices: noticesOf(snapshot, price, budget, isWorking),
+    question: questionOf(snapshot),
   };
 };
 
@@ -352,6 +378,19 @@ const promptRowsOf = (promptLog: PromptRecord[]): PromptRow[] => {
   return rows.reverse();
 };
 
+const modeSettingOf = ({ mode }: ModSettings): SettingView => {
+  return {
+    label: MODE_SETTING_LABEL,
+    options: MODE_ACTIONS_NAMES.map((action) => ({
+      value: action,
+      label: MODE_LABELS[MODE_BY_ACTION[action]],
+      mark: MODE_BY_ACTION[action] === mode
+        ? CHOSEN_MARK
+        : NOT_CHOSEN_MARK,
+    })),
+  };
+};
+
 const idleSettingOf = ({ isIdleCompactOn }: ModSettings): SettingView => {
   return {
     label: IDLE_SETTING_LABEL,
@@ -359,7 +398,9 @@ const idleSettingOf = ({ isIdleCompactOn }: ModSettings): SettingView => {
       {
         value: DETAILS_ACTIONS.TOGGLE_IDLE,
         label: IDLE_SETTING_TEXT,
-        isSelected: isIdleCompactOn,
+        mark: isIdleCompactOn
+          ? CHECKED_MARK
+          : UNCHECKED_MARK,
       },
     ],
   };
@@ -369,7 +410,7 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
   const band = readBandView(snapshot, snapshot.isTurnRunning);
   const heading = headingOf(snapshot);
   const prompts = promptRowsOf(snapshot.promptLog);
-  const settings = [idleSettingOf(snapshot.settings)];
+  const settings = [modeSettingOf(snapshot.settings), idleSettingOf(snapshot.settings)];
 
   if (band === null) {
     return {
@@ -407,4 +448,10 @@ export const levelColorsOf = (surface: RenderSurface): LevelColors => {
   return surface === SURFACES.TERMINAL
     ? TERMINAL_LEVEL_COLORS
     : LEVEL_COLORS;
+};
+
+export const rowGapOf = (surface: RenderSurface): MayBeUndefined<Space> => {
+  return surface === SURFACES.TERMINAL
+    ? undefined
+    : ROW_GAP;
 };

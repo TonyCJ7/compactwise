@@ -1,6 +1,9 @@
 import type { RenderSurface } from "claude-code";
 
+import type { AutoCompactMode } from "../types/state.types";
+import type { ModeAction } from "../types/view.types";
 import { MINUTE_MS } from "./cache.constants";
+import { AUTO_COMPACT_MODES } from "./store.constants";
 
 export const LEVELS = {
   CALM: "calm",
@@ -58,9 +61,37 @@ export const BAR_MAX_WIDTH_PX = 4000;
 
 export const BAR_VIEW_WIDTH = 600;
 
+export const MODE_ACTIONS = {
+  MODE_OFF: "modeOff",
+  MODE_ASK: "modeAsk",
+  MODE_AUTO: "modeAuto",
+} as const;
+
+export const MODE_ACTIONS_NAMES = Object.values(MODE_ACTIONS);
+
+export const MODE_BY_ACTION = {
+  [MODE_ACTIONS.MODE_OFF]: AUTO_COMPACT_MODES.OFF,
+  [MODE_ACTIONS.MODE_ASK]: AUTO_COMPACT_MODES.ASK,
+  [MODE_ACTIONS.MODE_AUTO]: AUTO_COMPACT_MODES.AUTO,
+} as const satisfies Record<ModeAction, AutoCompactMode>;
+
+export const MODE_LABELS = {
+  [AUTO_COMPACT_MODES.OFF]: "Off",
+  [AUTO_COMPACT_MODES.ASK]: "Ask me each time",
+  [AUTO_COMPACT_MODES.AUTO]: "Compact automatically",
+} as const satisfies Record<AutoCompactMode, string>;
+
+export const MODE_SETTING_LABEL = "Auto compact";
+
+export const AUTO_COMPACT_NOTICE = "When your budget for this chat is used up, Compactwise can compact the chat before "
+  + "your next prompt. To decide, it sends a short digest of the chat and your new prompt to Claude Sonnet through "
+  + "your own Claude Code account. A check costs about 2 cents and holds your prompt for a few seconds. "
+  + "A compact replaces the earlier messages with a summary.";
+
 export const BAND_ACTIONS = {
   DETAILS: "details",
   COMPACT_NOW: "compactNow",
+  ...MODE_ACTIONS,
 } as const;
 
 export const DETAILS_LABEL = "▸ Details";
@@ -90,6 +121,7 @@ export const NO_PROMPT_TEXT = "(no typed prompt)";
 
 export const DETAILS_ACTIONS = {
   TOGGLE_IDLE: "toggleIdle",
+  ...MODE_ACTIONS,
 } as const;
 
 export const IDLE_SETTING_LABEL = "Idle compact";
@@ -100,7 +132,11 @@ export const CHECKED_MARK = "[x]";
 
 export const UNCHECKED_MARK = "[ ]";
 
-export const SETTINGS_NOT_SAVED_TEXT = "Idle compact could not be saved. Try again.";
+export const CHOSEN_MARK = "(•)";
+
+export const NOT_CHOSEN_MARK = "( )";
+
+export const SETTINGS_NOT_SAVED_TEXT = "The setting could not be saved. Try again.";
 
 export const SURFACES = {
   TERMINAL: "terminal",

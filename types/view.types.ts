@@ -2,15 +2,28 @@ import type { Color } from "claude-code";
 
 import type { MapToUnion } from "./common.types";
 import type { CacheReading, MayBeNull, ModelPrice } from "./state.types";
-import type { BAND_ACTIONS, DETAILS_ACTIONS, DETAILS_ROW_LABELS, LEVELS } from "../constants/view.constants";
+import type {
+  BAND_ACTIONS,
+  DETAILS_ACTIONS,
+  DETAILS_ROW_LABELS,
+  LEVELS,
+  MODE_ACTIONS,
+} from "../constants/view.constants";
 
 export type Level = MapToUnion<typeof LEVELS>;
 
 export type BandAction = MapToUnion<typeof BAND_ACTIONS>;
 
+export type ModeAction = MapToUnion<typeof MODE_ACTIONS>;
+
 export type BandButton = {
   action: BandAction;
   label: string;
+};
+
+export type BandQuestion = {
+  text: string;
+  buttons: BandButton[];
 };
 
 export type LevelColors = Record<Level, Color>;
@@ -31,6 +44,7 @@ export type BandView = {
   overspend: MayBeNull<Note>;
   buttons: BandButton[];
   notices: Note[];
+  question: MayBeNull<BandQuestion>;
 };
 
 export type DetailsRowLabel = MapToUnion<typeof DETAILS_ROW_LABELS>;
@@ -55,7 +69,7 @@ export type DetailsAction = MapToUnion<typeof DETAILS_ACTIONS>;
 export type SettingOption = {
   value: DetailsAction;
   label: string;
-  isSelected: boolean;
+  mark: string;
 };
 
 export type SettingView = {

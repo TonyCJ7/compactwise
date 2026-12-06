@@ -7,7 +7,7 @@ import { COMPACT_NOW_LABEL, COMPACTING_TEXT } from "../../constants/view.constan
 import type { FakeChat } from "../../types/chat.test.types";
 import type { CompactOutcome, CompactStatus } from "../../types/compact.types";
 import { mountBand } from "../band.test.utils";
-import { FAKE_SESSION, fakeChat, sendPrompt } from "../chat.test.utils";
+import { FAKE_SESSION, fakeChat, recordToasts, sendPrompt } from "../chat.test.utils";
 import { compactToastOf, instructionsFor, isHeadlessRefusal } from "../compact.utils";
 import { toKeptDollars, toPrompts } from "../kept.utils";
 import { expectDollars } from "../money.test.utils";
@@ -39,18 +39,6 @@ const waitingChat = (on: On): FakeChat => ({
 
 const startSession = async ($: Engine): Promise<void> => {
   await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
-};
-
-const recordToasts = (on: On): string[] => {
-  const toasts: string[] = [];
-
-  on("ui.toast", (_, e) => {
-    toasts.push(e.text);
-
-    return { value: undefined };
-  });
-
-  return toasts;
 };
 
 const recordCommands = (on: On): string[] => {

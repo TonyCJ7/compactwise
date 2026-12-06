@@ -1,8 +1,8 @@
 import type { RenderSurface } from "claude-code";
 import type { Engine } from "claude-code/testing";
 
-import { DETAILS_PANE_ID, DETAILS_PANE_TITLE } from "../constants/view.constants";
-import type { DetailsRenderProps } from "../types/details.test.types";
+import { DETAILS_ACTIONS, DETAILS_PANE_ID, DETAILS_PANE_TITLE, MODE_ACTIONS_NAMES } from "../constants/view.constants";
+import type { DetailsRenderProps, MountedDetails } from "../types/details.test.types";
 
 export const DETAILS_PROPS: DetailsRenderProps = {
   title: DETAILS_PANE_TITLE,
@@ -16,6 +16,8 @@ export const DETAILS_PROPS: DetailsRenderProps = {
   view: {},
 };
 
+export const IDLE_SWITCH = { key: DETAILS_ACTIONS.TOGGLE_IDLE };
+
 export const mountDetails = ($: Engine, surface: RenderSurface, change: Partial<DetailsRenderProps> = {}) => {
   return $.ui.mount({
     plugin: "compactwise",
@@ -27,4 +29,10 @@ export const mountDetails = ($: Engine, surface: RenderSurface, change: Partial<
       ...change,
     },
   });
+};
+
+export const modeTextsOf = async (pane: MountedDetails): Promise<string[]> => {
+  const buttons = await Promise.all(MODE_ACTIONS_NAMES.map((key) => pane.find({ type: "Button", key })));
+
+  return buttons.map((button) => button?.text ?? "");
 };

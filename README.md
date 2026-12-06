@@ -109,6 +109,7 @@ Prompts since the last compact            requests     cost
  2  refactor the price table…                  14     $1.32
  1  why does the test fail…                     6     $0.51
 
+Auto compact   ( ) Off   (•) Ask me each time   ( ) Compact automatically
 Idle compact   [ ] Compact 2 minutes before the cache expires
 ```
 
@@ -120,6 +121,25 @@ Idle compact   [ ] Compact 2 minutes before the cache expires
   whose text is not kept reads `(no typed prompt)`.
 
 Without a known price for the model, the Now and Budget rows are left out.
+
+## Auto compact
+
+The first time your budget for a chat is used up and a prompt would be checked, the band asks once how the mod should
+act, with this notice:
+
+> When your budget for this chat is used up, Compactwise can compact the chat before your next prompt. To decide, it
+> sends a short digest of the chat and your new prompt to Claude Sonnet through your own Claude Code account. A check
+> costs about 2 cents and holds your prompt for a few seconds. A compact replaces the earlier messages with a summary.
+
+Three buttons answer it:
+
+- Off: the mod never compacts before a prompt. "Compact now" still shows when no request is left.
+- Ask me each time: when the check finds new work, the band asks whether to compact first.
+- Compact automatically: when the check finds new work, the mod compacts, then sends your prompt.
+
+Until you press one, the mod acts as "Off". The choice is saved for all your chats. Change it in the "Auto compact" row
+of the details pane, where the chosen one is marked `(•)`. When it cannot be saved, a short message says so and the row
+stays as it was.
 
 ## Idle compact
 
@@ -169,11 +189,15 @@ holds the list of prompts since the last compact, with the number of requests an
 after the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. With
 "Keep the first words of each prompt" turned off, no prompt text is kept.
 
-The mod's own store, also on your computer, holds what all your chats share: the idle compact switch, the request
-counts of your last 20 prompts, which set the size of a large prompt, and the sizes the last 20 compacts left behind,
-which idle compact compares a chat with.
+The mod's own store, also on your computer, holds what all your chats share: the auto compact choice, the idle
+compact switch, the request counts of your last 20 prompts, which set the size of a large prompt, and the sizes the
+last 20 compacts left behind, which idle compact compares a chat with.
 
-The mod sends nothing anywhere.
+With auto compact "Off", or before you choose, the mod sends nothing anywhere. With "Ask me each time" or "Compact
+automatically", it checks a prompt you type once the budget has no more requests left than a large prompt of yours
+takes. The check sends a short digest of the chat and your new prompt to Claude Sonnet through your own Claude Code
+account. The digest is not stored. Slash commands, prompts with images or @-mentions, and prompts sent while Claude is
+working are never checked.
 
 ## Limits
 

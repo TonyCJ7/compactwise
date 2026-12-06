@@ -1,7 +1,7 @@
 import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
-import { CHECKED_MARK, UNCHECKED_MARK } from "../../constants/view.constants";
 import type { DetailsAction, SettingOption } from "../../types/view.types";
+import { rowGapOf } from "../../utils/view.utils";
 import { ActionButton } from "../ActionButton";
 
 type SettingRowProps = {
@@ -25,23 +25,17 @@ export const SettingRow = ({ elements, surface, label, options, onSelect }: Sett
           {label}
         </Text>
       </Box>
-      <Box flexGrow={1} minWidth={0} flexWrap="wrap" columnGap={OPTION_GAP}>
-        {options.map((option) => {
-          const mark = option.isSelected
-            ? CHECKED_MARK
-            : UNCHECKED_MARK;
-
-          return (
-            <ActionButton
-              elements={elements}
-              surface={surface}
-              label={`${mark} ${option.label}`}
-              id={option.value}
-              hasStartFocus={false}
-              onPress={() => onSelect(option.value)}
-            />
-          );
-        })}
+      <Box flexGrow={1} minWidth={0} flexWrap="wrap" columnGap={OPTION_GAP} rowGap={rowGapOf(surface)}>
+        {options.map((option) => (
+          <ActionButton
+            elements={elements}
+            surface={surface}
+            label={`${option.mark} ${option.label}`}
+            id={option.value}
+            hasStartFocus={false}
+            onPress={() => onSelect(option.value)}
+          />
+        ))}
       </Box>
     </Box>
   );

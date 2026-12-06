@@ -3,6 +3,8 @@ export type MayBeNull<T> = T | null;
 // The engine refuses imports here, so these unions cannot be derived from their constant maps.
 export type CacheLifetime = "5m" | "1h";
 
+export type AutoCompactMode = "off" | "ask" | "auto";
+
 export type AutoCompactReading = {
   atTokens: number;
   windowTokens: number;
@@ -51,6 +53,7 @@ export type CompactedSizes = {
 };
 
 export type ModSettings = {
+  mode: MayBeNull<AutoCompactMode>;
   isIdleCompactOn: boolean;
 };
 
@@ -75,6 +78,7 @@ declare module "claude-code" {
       recentRequestCounts: number[];
       options: ModOptions;
       settings: ModSettings;
+      isQuestionShown: boolean;
     };
   }
 }

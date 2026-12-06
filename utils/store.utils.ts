@@ -2,7 +2,7 @@ import type { EngineInterface } from "claude-code";
 
 import { RECENT_KEPT } from "../constants/budget.constants";
 import { SETTINGS_KEY } from "../constants/store.constants";
-import type { ModSettings } from "../types/state.types";
+import type { MayBeNull, ModSettings } from "../types/state.types";
 import { toRecentList, toSettings } from "./kept.utils";
 
 export async function readRecentList($: EngineInterface, key: string): Promise<number[]> {
@@ -35,12 +35,22 @@ export async function addToLastRecent($: EngineInterface, key: string, value: nu
   return writeRecentList($, key, [...list.slice(0, -1), last + value]);
 }
 
-export async function readSettings($: EngineInterface): Promise<ModSettings> {
-  const stored = await $.store.get(SETTINGS_KEY).catch(() => undefined);
-
-  return toSettings(stored);
+export async function readSettings($: EngineInterface): Promise<MayBeNull<ModSettings>> {
+  try {
+    return toSettings(await $.store.get(SETTINGS_KEY));
+  } catch {
+    return null;
+  }
 }
 
-export async function saveSettings($: EngineInterface, settings: ModSettings): Promise<void> {
-  await $.store.set(SETTINGS_KEY, settings);
+// Lets a refused read through, so that nothing is written over the choice another chat made.
+export async function changeStoredSettings($: EngineInterface, change: Partial<ModSettings>): Promise<ModSettings> {
+  const changed = {
+    ...toSettings(await $.store.get(SETTINGS_KEY)),
+    ...change,
+  };
+
+  await $.store.set(SETTINGS_KEY, changed);
+
+  return changed;
 }

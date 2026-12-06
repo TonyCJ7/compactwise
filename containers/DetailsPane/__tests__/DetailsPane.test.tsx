@@ -4,17 +4,25 @@ import type { RenderSurface } from "claude-code";
 
 import { SETTINGS_KEY } from "../../../constants/store.constants";
 import { DETAILS_ACTIONS, DETAILS_PANE_TITLE, NO_PROMPT_TEXT } from "../../../constants/view.constants";
-import { fakeChat } from "../../../utils/chat.test.utils";
-import { mountDetails } from "../../../utils/details.test.utils";
+import { fakeChat, recordToasts } from "../../../utils/chat.test.utils";
+import { IDLE_SWITCH, modeTextsOf, mountDetails } from "../../../utils/details.test.utils";
 import type { FakeChat } from "../../../types/chat.test.types";
 import type { PromptRecord } from "../../../types/state.types";
 
 const SURFACES = ["terminal", "vscode"] as const;
 const BUDGET_TEXT = "18 requests left · a compact costs $1.68 · carried so far $0.60";
 const UNBROKEN_TEXT = "x".repeat(60);
-const IDLE_SWITCH = { key: DETAILS_ACTIONS.TOGGLE_IDLE };
 const IDLE_OFF_TEXT = "[ ] Compact 2 minutes before the cache expires";
 const IDLE_ON_TEXT = "[x] Compact 2 minutes before the cache expires";
+const IDLE_ON = {
+  mode: null,
+  isIdleCompactOn: true,
+};
+const IDLE_OFF = {
+  mode: null,
+  isIdleCompactOn: false,
+};
+const NO_MODE_CHOSEN = ["( ) Off", "( ) Ask me each time", "( ) Compact automatically"];
 
 const keptChat = (promptLog: PromptRecord[]): FakeChat => ({
   model: "claude-fable-5-2",
@@ -123,15 +131,15 @@ test("a press of the idle compact row saves the switch for all chats and checks 
 
     const pressed = await mountDetails($, surface);
 
-    expect(chat.store?.[SETTINGS_KEY]).toEqual({ isIdleCompactOn: true });
-    expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: true });
+    expect(chat.store?.[SETTINGS_KEY]).toEqual(IDLE_ON);
+    expect(chat.kept.settings?.value).toEqual(IDLE_ON);
     expect(await pressed.find({ type: "Button", text: IDLE_ON_TEXT })).toBeDefined();
     await pressed.press(IDLE_SWITCH);
     await pressed.unmount();
 
     const pressedTwice = await mountDetails($, surface);
 
-    expect(chat.store?.[SETTINGS_KEY]).toEqual({ isIdleCompactOn: false });
+    expect(chat.store?.[SETTINGS_KEY]).toEqual(IDLE_OFF);
     expect(await pressedTwice.find({ type: "Button", text: IDLE_OFF_TEXT })).toBeDefined();
     await pressedTwice.unmount();
   }
@@ -151,14 +159,9 @@ test("on the terminal the idle compact switch does not take the keyboard when th
 
 test("a press whose store write is refused shows a toast and leaves the row unchecked", async ($, on) => {
   const chat = keptChat([]);
-  const toasts: string[] = [];
+  const toasts = recordToasts(on);
 
   on("store.set", { key: SETTINGS_KEY }, () => ({ deny: "the store's lock is busy" }));
-  on("ui.toast", (_, e) => {
-    toasts.push(e.text);
-
-    return { value: undefined };
-  });
   fakeChat(on, chat);
   await startChat($, "terminal");
 
@@ -169,8 +172,112 @@ test("a press whose store write is refused shows a toast and leaves the row unch
 
   const after = await mountDetails($, "terminal");
 
-  expect(toasts).toEqual(["Idle compact could not be saved. Try again."]);
-  expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: false });
+  expect(toasts).toEqual(["The setting could not be saved. Try again."]);
+  expect(chat.kept.settings?.value).toEqual(IDLE_OFF);
   expect(await after.find({ type: "Button", text: IDLE_OFF_TEXT })).toBeDefined();
   await after.unmount();
+});
+
+for (const surface of SURFACES) {
+  test(`on ${surface} the auto compact row has no choice marked until a press, which saves it for all chats`, async (
+    $,
+    on,
+  ) => {
+    const chat = keptChat([]);
+
+    fakeChat(on, chat);
+    await startChat($, surface);
+
+    const pane = await mountDetails($, surface);
+
+    expect(await pane.find({ type: "Text", text: /^Auto compact$/ })).toBeDefined();
+    expect(await modeTextsOf(pane)).toEqual(NO_MODE_CHOSEN);
+    await pane.press({ key: DETAILS_ACTIONS.MODE_ASK });
+    await pane.unmount();
+
+    const asked = await mountDetails($, surface);
+
+    expect(chat.store?.[SETTINGS_KEY]).toEqual({
+      mode: "ask",
+      isIdleCompactOn: false,
+    });
+    expect(await modeTextsOf(asked)).toEqual(["( ) Off", "(•) Ask me each time", "( ) Compact automatically"]);
+    await asked.press({ key: DETAILS_ACTIONS.MODE_OFF });
+    await asked.unmount();
+
+    const turnedOff = await mountDetails($, surface);
+
+    expect(chat.store?.[SETTINGS_KEY]).toEqual({
+      mode: "off",
+      isIdleCompactOn: false,
+    });
+    expect(await modeTextsOf(turnedOff)).toEqual(["(•) Off", "( ) Ask me each time", "( ) Compact automatically"]);
+    await turnedOff.press(IDLE_SWITCH);
+    await turnedOff.unmount();
+
+    const idleOn = await mountDetails($, surface);
+
+    expect(chat.store?.[SETTINGS_KEY]).toEqual({
+      mode: "off",
+      isIdleCompactOn: true,
+    });
+    expect(await idleOn.find({ type: "Button", text: IDLE_ON_TEXT })).toBeDefined();
+    await idleOn.press({ key: DETAILS_ACTIONS.MODE_AUTO });
+    await idleOn.unmount();
+
+    const auto = await mountDetails($, surface);
+
+    expect(chat.store?.[SETTINGS_KEY]).toEqual({
+      mode: "auto",
+      isIdleCompactOn: true,
+    });
+    expect(await modeTextsOf(auto)).toEqual(["( ) Off", "( ) Ask me each time", "(•) Compact automatically"]);
+    expect(await auto.find({ type: "Button", text: IDLE_ON_TEXT })).toBeDefined();
+    await auto.unmount();
+  });
+}
+
+test("the auto compact row comes before the idle compact row, and none of its buttons takes the keyboard", async (
+  $,
+  on,
+) => {
+  fakeChat(on, keptChat([]));
+  await startChat($, "terminal");
+
+  const pane = await mountDetails($, "terminal");
+  const buttons = await pane.findAll({ type: "Button" });
+
+  expect(buttons.map((button) => button.key)).toEqual([
+    DETAILS_ACTIONS.MODE_OFF,
+    DETAILS_ACTIONS.MODE_ASK,
+    DETAILS_ACTIONS.MODE_AUTO,
+    DETAILS_ACTIONS.TOGGLE_IDLE,
+  ]);
+  expect(buttons.filter((button) => Object.hasOwn(button.props, "autoFocus"))).toEqual([]);
+  await pane.unmount();
+});
+
+const optionRowGapsOn = async ($: Engine, surface: RenderSurface): Promise<unknown[]> => {
+  await startChat($, surface);
+
+  const pane = await mountDetails($, surface);
+  const boxes = await pane.findAll({ type: "Box" });
+
+  await pane.unmount();
+
+  return boxes
+    .filter((box) => box.props.flexWrap === "wrap" && box.props.minWidth === 0)
+    .map((box) => box.props.rowGap);
+};
+
+test("off the terminal the wrapped options of a setting row keep a small gap, and the terminal has none", async (
+  $,
+  on,
+) => {
+  fakeChat(on, keptChat([]));
+
+  expect(await optionRowGapsOn($, "terminal")).toEqual([undefined, undefined]);
+  // VS Code draws the step "xs" as no rows down, so the kit hands it on as 0.
+  expect(await optionRowGapsOn($, "vscode")).toEqual([0, 0]);
+  expect(await optionRowGapsOn($, "desktop")).toEqual(["xs", "xs"]);
 });

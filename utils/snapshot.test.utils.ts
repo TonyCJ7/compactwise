@@ -36,8 +36,10 @@ export const snapshotAt = (tokens: number, change: Partial<Snapshot> = {}): Snap
       keepsPromptText: true,
     },
     settings: {
+      mode: null,
       isIdleCompactOn: false,
     },
+    isQuestionShown: false,
     ...change,
   };
 };

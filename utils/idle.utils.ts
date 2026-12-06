@@ -3,7 +3,6 @@ import type { EngineInterface, Timer } from "claude-code";
 import { ASSUMED_KEPT_BY_COMPACT_TOKENS } from "../constants/budget.constants";
 import { COMPACT_KINDS } from "../constants/compact.constants";
 import { IDLE_LEAD_MS, IDLE_MIN_LEFT_MS } from "../constants/idle.constants";
-import { setSettings } from "../state/setting.state";
 import type { MayBeUndefined } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
 import type { CacheReading, MayBeNull } from "../types/state.types";
@@ -11,8 +10,8 @@ import { compactForecastOf, summaryDollarsOf } from "./budget.utils";
 import { lifetimeOf, timeLeftMs, toCacheReading } from "./cache.utils";
 import { compactToastOf, runModCompact } from "./compact.utils";
 import { writeDollars } from "./price.utils";
+import { refreshSettings } from "./setting.utils";
 import { readSnapshot } from "./snapshot.utils";
-import { readSettings } from "./store.utils";
 
 let idleTimer: MayBeUndefined<Timer>;
 
@@ -80,11 +79,9 @@ export const shouldIdleCompact = (snapshot: Snapshot, now: number): boolean => {
   return isCompactCheaper(snapshot);
 };
 
-// The switch is shared by all chats, so it is read from the store here and not from this chat's copy.
+// The switch is shared by all chats, so it is read from the store; this chat's copy answers only a refused read.
 async function compactIfIdle($: EngineInterface): Promise<void> {
-  const settings = await readSettings($);
-
-  await setSettings($, settings);
+  const settings = await refreshSettings($);
 
   if (!settings.isIdleCompactOn || !shouldIdleCompact(await readSnapshot($), await $.clock.now())) {
     return;

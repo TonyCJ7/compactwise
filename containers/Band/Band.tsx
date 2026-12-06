@@ -4,9 +4,9 @@ import { ActionButton } from "../../components/ActionButton";
 import { BudgetLine } from "../../components/BudgetLine";
 import { CacheStatus } from "../../components/CacheStatus";
 import { ContextBar } from "../../components/ContextBar";
-import { BAND_ACTIONS, DETAILS_LABEL, SURFACES } from "../../constants/view.constants";
+import { BAND_ACTIONS, DETAILS_LABEL, LEVELS } from "../../constants/view.constants";
 import type { BandAction, BandView } from "../../types/view.types";
-import { levelColorsOf } from "../../utils/view.utils";
+import { levelColorsOf, rowGapOf } from "../../utils/view.utils";
 
 type BandProps = {
   elements: ElementTable;
@@ -16,14 +16,11 @@ type BandProps = {
 };
 
 const PART_SEPARATOR = "│";
-const ROW_GAP = "xs";
 
 export const Band = ({ elements, surface, view, onAction }: BandProps): RenderElement => {
   const { Box, Text } = elements;
   const colors = levelColorsOf(surface);
-  const rowGap = surface === SURFACES.TERMINAL
-    ? undefined
-    : ROW_GAP;
+  const rowGap = rowGapOf(surface);
   const separator = (
     <Text dimColor>
       {PART_SEPARATOR}
@@ -85,6 +82,23 @@ export const Band = ({ elements, surface, view, onAction }: BandProps): RenderEl
           {notice.text}
         </Text>
       ))}
+      {view.question === null
+        ? null
+        : [
+          <Text size="caption" color={colors[LEVELS.NOTE]}>
+            {view.question.text}
+          </Text>,
+          <Box flexWrap="wrap" columnGap={1} rowGap={rowGap}>
+            {view.question.buttons.map((button) => (
+              <ActionButton
+                elements={elements}
+                surface={surface}
+                label={button.label}
+                onPress={() => onAction(button.action)}
+              />
+            ))}
+          </Box>,
+        ]}
     </Box>
   );
 };

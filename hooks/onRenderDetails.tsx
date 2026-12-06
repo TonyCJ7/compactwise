@@ -1,30 +1,27 @@
 import type { EngineInterface, On } from "claude-code";
 
-import { DETAILS_ACTIONS, DETAILS_PANE_ID, SETTINGS_NOT_SAVED_TEXT } from "../constants/view.constants";
+import { DETAILS_ACTIONS, DETAILS_PANE_ID, MODE_BY_ACTION } from "../constants/view.constants";
 import { DetailsPane } from "../containers/DetailsPane";
-import { readSettingState, setSettings } from "../state/setting.state";
+import { readSettingState } from "../state/setting.state";
 import type { DetailsAction } from "../types/view.types";
+import { changeSettings } from "../utils/setting.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
-import { saveSettings } from "../utils/store.utils";
 import { readDetailsView } from "../utils/view.utils";
 
 async function runDetailsAction($: EngineInterface, action: DetailsAction): Promise<void> {
   switch (action) {
     case DETAILS_ACTIONS.TOGGLE_IDLE: {
       const { settings } = await readSettingState($);
-      const toggled = {
-        ...settings,
-        isIdleCompactOn: !settings.isIdleCompactOn,
-      };
-      const isSaved = await saveSettings($, toggled).then(() => true, () => false);
 
-      if (!isSaved) {
-        $.ui.toast(SETTINGS_NOT_SAVED_TEXT);
+      await changeSettings($, { isIdleCompactOn: !settings.isIdleCompactOn });
 
-        return;
-      }
+      return;
+    }
 
-      await setSettings($, toggled);
+    case DETAILS_ACTIONS.MODE_OFF:
+    case DETAILS_ACTIONS.MODE_ASK:
+    case DETAILS_ACTIONS.MODE_AUTO: {
+      await changeSettings($, { mode: MODE_BY_ACTION[action] });
 
       return;
     }

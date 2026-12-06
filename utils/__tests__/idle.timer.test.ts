@@ -8,12 +8,18 @@ import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { RECENT_COMPACTED_SIZES_KEY, SETTINGS_KEY } from "../../constants/store.constants";
 import type { FakeChat } from "../../types/chat.test.types";
 import type { ModSettings } from "../../types/state.types";
-import { FAKE_SESSION, SUMMARY, fakeChat } from "../chat.test.utils";
+import { FAKE_SESSION, SUMMARY, fakeChat, recordToasts } from "../chat.test.utils";
 
 const EXPIRES_AT = FAKE_SESSION.now + 60 * MINUTE_MS;
 const FIRES_AFTER_MS = 58 * MINUTE_MS;
-const SWITCH_ON: ModSettings = { isIdleCompactOn: true };
-const SWITCH_OFF: ModSettings = { isIdleCompactOn: false };
+const SWITCH_ON: ModSettings = {
+  mode: null,
+  isIdleCompactOn: true,
+};
+const SWITCH_OFF: ModSettings = {
+  mode: null,
+  isIdleCompactOn: false,
+};
 
 const cacheExpiringAt = (expiresAt: number): SessionPromptCache => ({
   isWarm: true,
@@ -108,6 +114,23 @@ test("the switch turned off in another chat is read from the store when the time
 
   expect(idleCompactsOf(chat)).toBe(0);
   expect(chat.kept.settings?.value).toEqual(SWITCH_OFF);
+});
+
+test("a store read refused when the timer fires keeps the switch this chat read last", async ($, on) => {
+  const chat = idleChat(on, SWITCH_ON);
+  let isReadable = true;
+
+  on("store.get", { key: SETTINGS_KEY }, (_, e, next) => {
+    return isReadable
+      ? next(e)
+      : { deny: "the store's lock is busy" };
+  });
+  fakeChat(on, chat);
+  await startSession($);
+  isReadable = false;
+  await chat.clock?.advance(FIRES_AFTER_MS);
+
+  expect(idleCompactsOf(chat)).toBe(1);
 });
 
 test("the switch turned on in another chat works without waiting for a request", async ($, on) => {
@@ -227,13 +250,8 @@ test("an idle compact the engine skips is told in a toast", async ($, on) => {
     ...idleChat(on, SWITCH_ON),
     isCompactSkipped: true,
   };
-  const toasts: string[] = [];
+  const toasts = recordToasts(on);
 
-  on("ui.toast", (_, e) => {
-    toasts.push(e.text);
-
-    return { value: undefined };
-  });
   fakeChat(on, chat);
   await startSession($);
   await chat.clock?.advance(FIRES_AFTER_MS);

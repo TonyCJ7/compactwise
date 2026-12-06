@@ -25,4 +25,4 @@ export type BudgetState = Pick<Snapshot, BudgetStateKey>;
 
 export type PromptState = Pick<Snapshot, "promptLog" | "runningTurn" | "recentRequestCounts">;
 
-export type SettingState = Pick<Snapshot, "options" | "settings">;
+export type SettingState = Pick<Snapshot, "options" | "settings" | "isQuestionShown">;

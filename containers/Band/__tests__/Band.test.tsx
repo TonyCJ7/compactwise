@@ -521,13 +521,19 @@ test("\"▸ Details\" opens the pane with the switch the store holds, after anot
   $,
   on,
 ) => {
-  let stored: ModSettings = { isIdleCompactOn: false };
+  let stored: ModSettings = {
+    mode: null,
+    isIdleCompactOn: false,
+  };
 
   on("store.get", { key: SETTINGS_KEY }, () => ({ value: stored }));
   on("ui.open", () => ({ value: { isPlaced: true } }));
   fakeChat(on, chatAt(400000));
   await startChat($, "terminal");
-  stored = { isIdleCompactOn: true };
+  stored = {
+    mode: null,
+    isIdleCompactOn: true,
+  };
 
   const band = await mountBand($, "terminal");
 
@@ -538,4 +544,113 @@ test("\"▸ Details\" opens the pane with the switch the store holds, after anot
 
   expect(await pane.find({ type: "Button", text: "[x] Compact 2 minutes before the cache expires" })).toBeDefined();
   await pane.unmount();
+});
+
+const AUTO_COMPACT_NOTICE_START = /^When your budget for this chat is used up, Compactwise can compact the chat/;
+const MODE_LABELS_IN_ORDER = ["Off", "Ask me each time", "Compact automatically"];
+
+const askingChat = (): FakeChat => ({
+  ...chatAt(400000),
+  keptBefore: {
+    isQuestionShown: true,
+  },
+});
+
+test("while the one-time question is shown, the band draws the notice and three choices keyed by label", async (
+  $,
+  on,
+) => {
+  fakeChat(on, askingChat());
+
+  for (const surface of SURFACES) {
+    await $.session.start({ cwd: "/", surface, isInteractive: true });
+
+    const band = await mountBand($, surface, { bodyColumns: 40 });
+    const notice = await band.find({ type: "Text", text: AUTO_COMPACT_NOTICE_START });
+    const choiceRows = (await band.findAll({ type: "Box" })).filter((box) => box.props.flexWrap === "wrap");
+
+    expect(notice?.props).toMatchObject({
+      size: "caption",
+      color: surface === "terminal"
+        ? TERMINAL_LEVEL_COLORS[LEVELS.NOTE]
+        : LEVEL_COLORS[LEVELS.NOTE],
+    });
+    expect(notice?.props.weight).toBeUndefined();
+    expect(notice?.props.wrap).toBeUndefined();
+    expect(notice?.props.maxLines).toBeUndefined();
+
+    for (const label of MODE_LABELS_IN_ORDER) {
+      expect(await band.find({ type: "Button", key: label })).toBeDefined();
+    }
+
+    expect(choiceRows.at(-1)?.children).toHaveLength(3);
+    await band.unmount();
+  }
+});
+
+test("the band asks nothing while the question is not shown", async ($, on) => {
+  fakeChat(on, chatAt(400000));
+  await startChat($, "terminal");
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: AUTO_COMPACT_NOTICE_START })).toBeUndefined();
+  expect(await band.find({ type: "Button", key: "Ask me each time" })).toBeUndefined();
+  await band.unmount();
+});
+
+test("the band asks nothing when a mode is already stored", async ($, on) => {
+  const chat: FakeChat = {
+    ...askingChat(),
+    store: {
+      [SETTINGS_KEY]: {
+        mode: "off",
+        isIdleCompactOn: false,
+      },
+    },
+  };
+
+  fakeChat(on, chat);
+  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: AUTO_COMPACT_NOTICE_START })).toBeUndefined();
+  expect(await band.find({ type: "Button", key: "Off" })).toBeUndefined();
+  await band.unmount();
+});
+
+test("\"Ask me each time\" in the band saves the mode for all chats and hides the question", async ($, on) => {
+  const chat = askingChat();
+
+  fakeChat(on, chat);
+  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+
+  const asking = await mountBand($, "terminal");
+
+  await asking.press({ key: "Ask me each time" });
+  await asking.unmount();
+
+  const answered = await mountBand($, "terminal");
+
+  expect(chat.store?.[SETTINGS_KEY]).toEqual({
+    mode: "ask",
+    isIdleCompactOn: false,
+  });
+  expect(chat.kept.isQuestionShown).toEqual({ value: false, hasLasts: false });
+  expect(await answered.find({ type: "Text", text: AUTO_COMPACT_NOTICE_START })).toBeUndefined();
+  expect(await answered.find({ type: "Button", key: "Ask me each time" })).toBeUndefined();
+  await answered.unmount();
+});
+
+test("on the terminal \"▸ Details\" keeps the keyboard while the question is shown", async ($, on) => {
+  fakeChat(on, askingChat());
+  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+
+  const band = await mountBand($, "terminal");
+  const buttons = await band.findAll({ type: "Button" });
+
+  expect(buttons[0]?.key).toBe(DETAILS_LABEL);
+  expect(buttons.map((button) => button.key)).toEqual([DETAILS_LABEL, ...MODE_LABELS_IN_ORDER]);
+  await band.unmount();
 });

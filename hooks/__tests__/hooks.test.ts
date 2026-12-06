@@ -4,6 +4,7 @@ import type { Engine } from "claude-code/testing";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY, SETTINGS_KEY } from "../../constants/store.constants";
 import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
+import { modeTextsOf, mountDetails } from "../../utils/details.test.utils";
 import { toCompactedSizes, toKeptDollars, toPrompts } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
 import type { FakeChat } from "../../types/chat.test.types";
@@ -605,7 +606,13 @@ test("a chat starts with the stored settings", async ($, on) => {
   fakeChat(on, chat);
   await startSession($);
 
-  expect(chat.kept.settings).toEqual({ value: { isIdleCompactOn: true }, hasLasts: false });
+  expect(chat.kept.settings).toEqual({
+    value: {
+      mode: null,
+      isIdleCompactOn: true,
+    },
+    hasLasts: false,
+  });
 });
 
 test("stored settings of a wrong shape give the defaults", async ($, on) => {
@@ -619,7 +626,10 @@ test("stored settings of a wrong shape give the defaults", async ($, on) => {
   fakeChat(on, chat);
   await startSession($);
 
-  expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: false });
+  expect(chat.kept.settings?.value).toEqual({
+    mode: null,
+    isIdleCompactOn: false,
+  });
 });
 
 test("a store read of the settings that is refused gives the defaults", async ($, on) => {
@@ -629,7 +639,12 @@ test("a store read of the settings that is refused gives the defaults", async ($
   fakeChat(on, chat);
   await startSession($);
 
-  expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: false });
+  const pane = await mountDetails($, "vscode");
+
+  expect(chat.kept.settings).toBeUndefined();
+  expect(await modeTextsOf(pane)).toEqual(["( ) Off", "( ) Ask me each time", "( ) Compact automatically"]);
+  expect(await pane.find({ type: "Button", text: "[ ] Compact 2 minutes before the cache expires" })).toBeDefined();
+  await pane.unmount();
 });
 
 test("settings changed in another chat are read again when a prompt finishes", async ($, on) => {
@@ -642,5 +657,8 @@ test("settings changed in another chat are read again when a prompt finishes", a
   stored = { isIdleCompactOn: true };
   await sendPrompt($, "one", "Rename the parser's entry point", 0);
 
-  expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: true });
+  expect(chat.kept.settings?.value).toEqual({
+    mode: null,
+    isIdleCompactOn: true,
+  });
 });

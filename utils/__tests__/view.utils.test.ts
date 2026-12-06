@@ -2,6 +2,7 @@ import { expect, test } from "claude-code/testing";
 
 import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
+import { AUTO_COMPACT_MODES } from "../../constants/store.constants";
 import {
   BAND_ACTIONS,
   COMPACT_NOW_LABEL,
@@ -11,7 +12,14 @@ import {
   NO_PROMPT_TEXT,
 } from "../../constants/view.constants";
 import type { Snapshot } from "../../types/snapshot.types";
-import type { AutoCompactReading, CacheLifetime, CacheReading, ContextReading } from "../../types/state.types";
+import type {
+  AutoCompactMode,
+  AutoCompactReading,
+  CacheLifetime,
+  CacheReading,
+  ContextReading,
+  MayBeNull,
+} from "../../types/state.types";
 import { snapshotAt } from "../snapshot.test.utils";
 import { readBandView, readDetailsView } from "../view.utils";
 
@@ -91,6 +99,7 @@ test("a chat that needs no attention is one calm row", () => {
     overspend: null,
     buttons: [],
     notices: [],
+    question: null,
   });
 });
 
@@ -597,7 +606,7 @@ test("the prompts are listed newest first, and a prompt with no kept text says s
   expect(readDetailsView(chatAt(LARGE_CONTEXT)).prompts).toEqual([]);
 });
 
-test("while the window is unknown the details view has no rows, and still has the idle compact row", () => {
+test("while the window is unknown the details view has no rows, and still has both setting rows", () => {
   const unknownWindow = chatAt(LARGE_CONTEXT, {
     context: {
       tokens: LARGE_CONTEXT,
@@ -608,26 +617,119 @@ test("while the window is unknown the details view has no rows, and still has th
   });
 
   expect(readDetailsView(unknownWindow).rows).toEqual([]);
-  expect(readDetailsView(unknownWindow).settings).toHaveLength(1);
+  expect(readDetailsView(unknownWindow).settings.map((setting) => setting.label)).toEqual([
+    "Auto compact",
+    "Idle compact",
+  ]);
 });
 
 test("the details view gives the idle compact row, checked only while the switch is on", () => {
-  const optionOf = (isIdleCompactOn: boolean) => {
-    return readDetailsView(chatAt(LARGE_CONTEXT, { settings: { isIdleCompactOn } })).settings;
-  };
-  const rowOf = (isSelected: boolean) => [
-    {
-      label: "Idle compact",
-      options: [
-        {
-          value: DETAILS_ACTIONS.TOGGLE_IDLE,
-          label: "Compact 2 minutes before the cache expires",
-          isSelected,
-        },
-      ],
-    },
-  ];
+  const idleRowOf = (isIdleCompactOn: boolean) => {
+    const settings = {
+      mode: null,
+      isIdleCompactOn,
+    };
 
-  expect(optionOf(false)).toEqual(rowOf(false));
-  expect(optionOf(true)).toEqual(rowOf(true));
+    return readDetailsView(chatAt(LARGE_CONTEXT, { settings })).settings[1];
+  };
+  const rowOf = (mark: string) => ({
+    label: "Idle compact",
+    options: [
+      {
+        value: DETAILS_ACTIONS.TOGGLE_IDLE,
+        label: "Compact 2 minutes before the cache expires",
+        mark,
+      },
+    ],
+  });
+
+  expect(idleRowOf(false)).toEqual(rowOf("[ ]"));
+  expect(idleRowOf(true)).toEqual(rowOf("[x]"));
+});
+
+test("the details view gives the auto compact row first, with the stored mode chosen and none before a choice", () => {
+  const marksOf = (mode: MayBeNull<AutoCompactMode>) => {
+    const settings = {
+      mode,
+      isIdleCompactOn: false,
+    };
+    const [modeRow] = readDetailsView(chatAt(LARGE_CONTEXT, { settings })).settings;
+
+    return modeRow?.options.map((option) => option.mark);
+  };
+
+  expect(readDetailsView(chatAt(LARGE_CONTEXT)).settings[0]).toEqual({
+    label: "Auto compact",
+    options: [
+      {
+        value: DETAILS_ACTIONS.MODE_OFF,
+        label: "Off",
+        mark: "( )",
+      },
+      {
+        value: DETAILS_ACTIONS.MODE_ASK,
+        label: "Ask me each time",
+        mark: "( )",
+      },
+      {
+        value: DETAILS_ACTIONS.MODE_AUTO,
+        label: "Compact automatically",
+        mark: "( )",
+      },
+    ],
+  });
+  expect(marksOf(null)).toEqual(["( )", "( )", "( )"]);
+  expect(marksOf(AUTO_COMPACT_MODES.OFF)).toEqual(["(•)", "( )", "( )"]);
+  expect(marksOf(AUTO_COMPACT_MODES.ASK)).toEqual(["( )", "(•)", "( )"]);
+  expect(marksOf(AUTO_COMPACT_MODES.AUTO)).toEqual(["( )", "( )", "(•)"]);
+});
+
+test("the band asks the one-time question while it is shown and no mode is stored", () => {
+  const notice = "When your budget for this chat is used up, Compactwise can compact the chat before your next prompt. "
+    + "To decide, it sends a short digest of the chat and your new prompt to Claude Sonnet through your own "
+    + "Claude Code account. A check costs about 2 cents and holds your prompt for a few seconds. "
+    + "A compact replaces the earlier messages with a summary.";
+
+  expect(readBandView(chatAt(LARGE_CONTEXT, { isQuestionShown: true }), false)?.question).toEqual({
+    text: notice,
+    buttons: [
+      {
+        action: BAND_ACTIONS.MODE_OFF,
+        label: "Off",
+      },
+      {
+        action: BAND_ACTIONS.MODE_ASK,
+        label: "Ask me each time",
+      },
+      {
+        action: BAND_ACTIONS.MODE_AUTO,
+        label: "Compact automatically",
+      },
+    ],
+  });
+});
+
+test("the band asks nothing once a mode is stored, or while the question is not shown", () => {
+  const questionOf = (isQuestionShown: boolean, mode: MayBeNull<AutoCompactMode>) => {
+    const settings = {
+      mode,
+      isIdleCompactOn: false,
+    };
+
+    return readBandView(chatAt(LARGE_CONTEXT, { isQuestionShown, settings }), false)?.question;
+  };
+
+  expect(questionOf(true, AUTO_COMPACT_MODES.OFF)).toBeNull();
+  expect(questionOf(true, AUTO_COMPACT_MODES.ASK)).toBeNull();
+  expect(questionOf(true, AUTO_COMPACT_MODES.AUTO)).toBeNull();
+  expect(questionOf(false, null)).toBeNull();
+});
+
+test("the question stays while Claude works and while a compact runs", () => {
+  const compacting = chatAt(LARGE_CONTEXT, {
+    isQuestionShown: true,
+    isCompacting: true,
+  });
+
+  expect(readBandView(compacting, true)?.question?.buttons).toHaveLength(3);
 });

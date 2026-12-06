@@ -170,18 +170,62 @@ test("a stored recent list longer than twenty keeps its last twenty entries", ()
   expect(toRecentList(counts)).toEqual(counts.slice(5));
 });
 
-test("stored settings that are not a record with a yes-or-no idle switch give the defaults", () => {
-  const defaults = { isIdleCompactOn: false };
+test("stored settings that are not a record give the defaults", () => {
+  const defaults = {
+    mode: null,
+    isIdleCompactOn: false,
+  };
 
   expect(toSettings(undefined)).toEqual(defaults);
   expect(toSettings(null)).toEqual(defaults);
   expect(toSettings([true])).toEqual(defaults);
+  expect(toSettings("ask")).toEqual(defaults);
   expect(toSettings({})).toEqual(defaults);
-  expect(toSettings({ isIdleCompactOn: "true" })).toEqual(defaults);
-  expect(toSettings({ isIdleCompactOn: 1 })).toEqual(defaults);
 });
 
-test("stored settings with a yes-or-no idle switch keep it", () => {
-  expect(toSettings({ isIdleCompactOn: true })).toEqual({ isIdleCompactOn: true });
-  expect(toSettings({ isIdleCompactOn: false })).toEqual({ isIdleCompactOn: false });
+test("stored settings are read field by field, so a value of the last build keeps its idle switch", () => {
+  expect(toSettings({ isIdleCompactOn: true })).toEqual({
+    mode: null,
+    isIdleCompactOn: true,
+  });
+  expect(toSettings({ mode: "ask" })).toEqual({
+    mode: "ask",
+    isIdleCompactOn: false,
+  });
+});
+
+test("a stored idle switch that is not yes or no reads as off", () => {
+  expect(toSettings({ mode: "auto", isIdleCompactOn: "true" })).toEqual({
+    mode: "auto",
+    isIdleCompactOn: false,
+  });
+  expect(toSettings({ mode: "auto", isIdleCompactOn: 1 })).toEqual({
+    mode: "auto",
+    isIdleCompactOn: false,
+  });
+});
+
+test("a stored mode that is not one of the three reads as no choice", () => {
+  const modeOf = (mode: unknown) => toSettings({ mode, isIdleCompactOn: true }).mode;
+
+  expect(modeOf("sometimes")).toBeNull();
+  expect(modeOf("Ask")).toBeNull();
+  expect(modeOf(7)).toBeNull();
+  expect(modeOf(null)).toBeNull();
+  expect(modeOf(undefined)).toBeNull();
+});
+
+test("stored settings with both fields keep both", () => {
+  expect(toSettings({ mode: "off", isIdleCompactOn: true })).toEqual({
+    mode: "off",
+    isIdleCompactOn: true,
+  });
+  expect(toSettings({ mode: "ask", isIdleCompactOn: false })).toEqual({
+    mode: "ask",
+    isIdleCompactOn: false,
+  });
+  expect(toSettings({ mode: "auto", isIdleCompactOn: true })).toEqual({
+    mode: "auto",
+    isIdleCompactOn: true,
+  });
 });

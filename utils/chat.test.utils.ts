@@ -176,3 +176,15 @@ export const sendPrompt = async ($: Engine, turnId: string, text = "go", request
 
   await $.turn.complete({ turnId, answer: "", durationMs: 1, isAborted: false, reason: "answer" });
 };
+
+export const recordToasts = (on: On): string[] => {
+  const toasts: string[] = [];
+
+  on("ui.toast", (_, e) => {
+    toasts.push(e.text);
+
+    return { value: undefined };
+  });
+
+  return toasts;
+};

@@ -1,8 +1,9 @@
 import { RECENT_KEPT } from "../constants/budget.constants";
 import { CACHE_LIFETIMES_NAMES } from "../constants/price.constants";
-import { DEFAULT_SETTINGS } from "../constants/store.constants";
+import { AUTO_COMPACT_MODES_NAMES, DEFAULT_SETTINGS } from "../constants/store.constants";
 import type { MayBeUndefined, UnknownRecord } from "../types/common.types";
 import type {
+  AutoCompactMode,
   CacheLifetime,
   CacheReading,
   CompactedSizes,
@@ -25,6 +26,10 @@ const isZeroOrMore = (value: unknown): value is number => {
 
 const isCacheLifetime = (value: unknown): value is CacheLifetime => {
   return CACHE_LIFETIMES_NAMES.some((lifetime) => lifetime === value);
+};
+
+const isAutoCompactMode = (value: unknown): value is AutoCompactMode => {
+  return AUTO_COMPACT_MODES_NAMES.some((mode) => mode === value);
 };
 
 const toPrompt = (kept: unknown): MayBeUndefined<PromptRecord> => {
@@ -97,9 +102,14 @@ export const toRecentList = (stored: unknown): number[] => {
 };
 
 export const toSettings = (stored: unknown): ModSettings => {
-  if (!isRecord(stored) || typeof stored.isIdleCompactOn !== "boolean") {
+  if (!isRecord(stored)) {
     return DEFAULT_SETTINGS;
   }
 
-  return { isIdleCompactOn: stored.isIdleCompactOn };
+  return {
+    mode: isAutoCompactMode(stored.mode)
+      ? stored.mode
+      : null,
+    isIdleCompactOn: stored.isIdleCompactOn === true,
+  };
 };
