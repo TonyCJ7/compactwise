@@ -1,7 +1,15 @@
 import { RECENT_KEPT } from "../constants/budget.constants";
 import { CACHE_LIFETIMES_NAMES } from "../constants/price.constants";
+import { DEFAULT_SETTINGS } from "../constants/store.constants";
 import type { MayBeUndefined, UnknownRecord } from "../types/common.types";
-import type { CacheLifetime, CacheReading, CompactedSizes, MayBeNull, PromptRecord } from "../types/state.types";
+import type {
+  CacheLifetime,
+  CacheReading,
+  CompactedSizes,
+  MayBeNull,
+  ModSettings,
+  PromptRecord,
+} from "../types/state.types";
 
 const isRecord = (value: unknown): value is UnknownRecord => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -86,4 +94,12 @@ export const toRecentList = (stored: unknown): number[] => {
   return stored
     .filter(isZeroOrMore)
     .slice(-RECENT_KEPT);
+};
+
+export const toSettings = (stored: unknown): ModSettings => {
+  if (!isRecord(stored) || typeof stored.isIdleCompactOn !== "boolean") {
+    return DEFAULT_SETTINGS;
+  }
+
+  return { isIdleCompactOn: stored.isIdleCompactOn };
 };

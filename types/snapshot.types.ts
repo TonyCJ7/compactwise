@@ -17,10 +17,12 @@ export type BudgetStateKey =
   | "compactedSizes"
   | "isAwaitingCompactedSize"
   | "carriedDollars"
-  | "isCompacting";
+  | "isCompacting"
+  | "isPrecomputedSinceRequest"
+  | "recentCompactedSizes";
 
 export type BudgetState = Pick<Snapshot, BudgetStateKey>;
 
 export type PromptState = Pick<Snapshot, "promptLog" | "runningTurn" | "recentRequestCounts">;
 
-export type SettingState = Pick<Snapshot, "options">;
+export type SettingState = Pick<Snapshot, "options" | "settings">;

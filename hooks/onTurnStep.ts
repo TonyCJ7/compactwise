@@ -1,12 +1,20 @@
 import type { On } from "claude-code";
 
-import { addCarried, setAwaitingCompactedSize, setCompactedSizes } from "../state/budget.state";
+import { RECENT_COMPACTED_SIZES_KEY } from "../constants/store.constants";
+import {
+  addCarried,
+  setAwaitingCompactedSize,
+  setCompactedSizes,
+  setPrecomputedSinceRequest,
+  setRecentCompactedSizes,
+} from "../state/budget.state";
 import { setModel, updateContext } from "../state/chat.state";
 import { addRequestToRunningTurn } from "../state/prompt.state";
 import { extraDollarsAt } from "../utils/budget.utils";
 import { lifetimeOf } from "../utils/cache.utils";
 import { findPrice, usageDollars } from "../utils/price.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
+import { pushRecent } from "../utils/store.utils";
 
 export function onTurnStep(on: On): void {
   on("turn.step", async function* ($, e, next) {
@@ -31,6 +39,7 @@ export function onTurnStep(on: On): void {
     });
     await setModel($, usage.model);
     await addRequestToRunningTurn($, dollars);
+    await setPrecomputedSinceRequest($, false);
 
     if (isAwaitingCompactedSize) {
       await setCompactedSizes($, {
@@ -38,6 +47,7 @@ export function onTurnStep(on: On): void {
         writtenTokens: usage.cache_creation_input_tokens,
       });
       await setAwaitingCompactedSize($, false);
+      await setRecentCompactedSizes($, await pushRecent($, RECENT_COMPACTED_SIZES_KEY, tokens));
     } else {
       await addCarried($, extraDollarsAt(tokens, usage.model, snapshot));
     }

@@ -17,9 +17,12 @@ import {
   TERMINAL_LEVEL_COLORS,
   TICK_MS,
 } from "../../../constants/view.constants";
+import { SETTINGS_KEY } from "../../../constants/store.constants";
 import { mountBand } from "../../../utils/band.test.utils";
 import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt } from "../../../utils/chat.test.utils";
+import { mountDetails } from "../../../utils/details.test.utils";
 import type { FakeChat } from "../../../types/chat.test.types";
+import type { ModSettings } from "../../../types/state.types";
 
 const SURFACES = ["terminal", "vscode"] as const;
 const FILLED_CELLS = /^[█▏▎▍▌▋▊▉ ]{30}$/;
@@ -500,4 +503,39 @@ test("\"▸ Details\" opens the details pane on both surfaces", async ($, on) =>
     `${DETAILS_PANE_ID} ${DETAILS_PANE_TITLE} true true`,
     `${DETAILS_PANE_ID} ${DETAILS_PANE_TITLE} true true`,
   ]);
+});
+
+test("on the terminal \"▸ Details\" keeps its label as its key and takes the keyboard", async ($, on) => {
+  fakeChat(on, chatAt(400000));
+  await startChat($, "terminal");
+
+  const band = await mountBand($, "terminal");
+  const details = await band.find({ type: "Button", key: DETAILS_LABEL });
+
+  expect(details?.props.label).toBe(DETAILS_LABEL);
+  expect(details?.props.autoFocus).toBe(true);
+  await band.unmount();
+});
+
+test("\"▸ Details\" opens the pane with the switch the store holds, after another chat turned it on", async (
+  $,
+  on,
+) => {
+  let stored: ModSettings = { isIdleCompactOn: false };
+
+  on("store.get", { key: SETTINGS_KEY }, () => ({ value: stored }));
+  on("ui.open", () => ({ value: { isPlaced: true } }));
+  fakeChat(on, chatAt(400000));
+  await startChat($, "terminal");
+  stored = { isIdleCompactOn: true };
+
+  const band = await mountBand($, "terminal");
+
+  await band.press({ key: DETAILS_LABEL });
+  await band.unmount();
+
+  const pane = await mountDetails($, "terminal");
+
+  expect(await pane.find({ type: "Button", text: "[x] Compact 2 minutes before the cache expires" })).toBeDefined();
+  await pane.unmount();
 });

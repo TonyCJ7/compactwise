@@ -2,7 +2,7 @@ import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
-import { RECENT_REQUEST_COUNTS_KEY } from "../../constants/store.constants";
+import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY, SETTINGS_KEY } from "../../constants/store.constants";
 import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
 import { toCompactedSizes, toKeptDollars, toPrompts } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
@@ -168,7 +168,7 @@ test("a compaction empties the log, and only the next request measures the compa
   ]);
 });
 
-test("a precompute, a skipped compaction and a subagent's compaction change nothing", async ($, on) => {
+test("a precompute, a skipped compaction and a subagent's compaction leave the log and the sizes", async ($, on) => {
   const chat = largeChat();
 
   fakeChat(on, chat);
@@ -251,7 +251,9 @@ test("starting a chat writes its plain values and no kept value", async ($, on) 
     "model",
     "now",
     "options",
+    "recentCompactedSizes",
     "recentRequestCounts",
+    "settings",
   ]);
   expect(keysWrittenWithLasts(chat)).toEqual([]);
 });
@@ -425,6 +427,77 @@ test("a chat starts with the stored counts that are counts", async ($, on) => {
   expect(chat.kept.recentRequestCounts).toEqual({ value: [3, 4], hasLasts: false });
 });
 
+test("after a compaction, the next request adds its size to the recent compacted sizes", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    store: {
+      [RECENT_COMPACTED_SIZES_KEY]: [90000],
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+  chat.tokens = FIRST_COMPACTED_SIZES.contextTokens;
+  chat.writtenTokens = FIRST_COMPACTED_SIZES.writtenTokens;
+  await sendPrompt($, "two", "Carry on");
+  chat.tokens = 120000;
+  await sendPrompt($, "three", "And the tests");
+
+  expect(chat.store?.[RECENT_COMPACTED_SIZES_KEY]).toEqual([90000, FIRST_COMPACTED_SIZES.contextTokens]);
+  expect(chat.kept.recentCompactedSizes).toEqual({
+    value: [90000, FIRST_COMPACTED_SIZES.contextTokens],
+    hasLasts: false,
+  });
+});
+
+test("a chat starts with the stored compacted sizes that are sizes", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    store: {
+      [RECENT_COMPACTED_SIZES_KEY]: [90000, "x", -1, 110000],
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+
+  expect(chat.kept.recentCompactedSizes).toEqual({ value: [90000, 110000], hasLasts: false });
+});
+
+test("a precompute of the main conversation is marked until the next request", async ($, on) => {
+  const chat = largeChat();
+
+  fakeChat(on, chat);
+  await startSession($);
+  await $.session.compact({ trigger: "precompute", agentId: "made-up-agent", messages: SUMMARY });
+  chat.isCompactSkipped = true;
+  await $.session.compact({ trigger: "precompute", messages: SUMMARY });
+
+  expect(chat.kept.isPrecomputedSinceRequest).toBeUndefined();
+
+  chat.isCompactSkipped = false;
+  await $.session.compact({ trigger: "precompute", messages: SUMMARY });
+
+  expect(chat.kept.isPrecomputedSinceRequest).toEqual({ value: true, hasLasts: false });
+
+  await sendPrompt($, "one", "Carry on");
+
+  expect(chat.kept.isPrecomputedSinceRequest).toEqual({ value: false, hasLasts: false });
+});
+
+test("a subagent's request leaves the mark of a precompute", async ($, on) => {
+  const chat = largeChat();
+
+  fakeChat(on, chat);
+  await startSession($);
+  await $.session.compact({ trigger: "precompute", messages: SUMMARY });
+  await sendRequest($, "sub", 0, "made-up-agent");
+
+  expect(chat.kept.isPrecomputedSinceRequest).toEqual({ value: true, hasLasts: false });
+});
+
 const measureWindow = async ($: Engine, window: number): Promise<void> => {
   await $.session.measure({
     context: {
@@ -519,4 +592,55 @@ test("auto-compact turned on between turns is read after the next finished turn,
       windowTokens: FAKE_SESSION.window,
     },
   });
+});
+
+test("a chat starts with the stored settings", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    store: {
+      [SETTINGS_KEY]: { isIdleCompactOn: true },
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+
+  expect(chat.kept.settings).toEqual({ value: { isIdleCompactOn: true }, hasLasts: false });
+});
+
+test("stored settings of a wrong shape give the defaults", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    store: {
+      [SETTINGS_KEY]: { isIdleCompactOn: "yes" },
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+
+  expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: false });
+});
+
+test("a store read of the settings that is refused gives the defaults", async ($, on) => {
+  const chat = largeChat();
+
+  on("store.get", { key: SETTINGS_KEY }, () => ({ deny: "the store cannot be read" }));
+  fakeChat(on, chat);
+  await startSession($);
+
+  expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: false });
+});
+
+test("settings changed in another chat are read again when a prompt finishes", async ($, on) => {
+  const chat = largeChat();
+  let stored = { isIdleCompactOn: false };
+
+  on("store.get", { key: SETTINGS_KEY }, () => ({ value: stored }));
+  fakeChat(on, chat);
+  await startSession($);
+  stored = { isIdleCompactOn: true };
+  await sendPrompt($, "one", "Rename the parser's entry point", 0);
+
+  expect(chat.kept.settings?.value).toEqual({ isIdleCompactOn: true });
 });

@@ -108,6 +108,8 @@ Budget   18 requests left · a compact costs $1.68 · carried so far $0.60
 Prompts since the last compact            requests     cost
  2  refactor the price table…                  14     $1.32
  1  why does the test fail…                     6     $0.51
+
+Idle compact   [ ] Compact 2 minutes before the cache expires
 ```
 
 - Cache: whether the prompt cache is warm, when it expires, and what the next request costs to write the whole
@@ -118,6 +120,25 @@ Prompts since the last compact            requests     cost
   whose text is not kept reads `(no typed prompt)`.
 
 Without a known price for the model, the Now and Budget rows are left out.
+
+## Idle compact
+
+The last row of the details pane is a switch, off by default. Press it to turn idle compact on or off. The choice is
+saved for all your chats. When it cannot be saved, a short message says so and the switch stays as it was.
+
+When the switch is on, the mod compacts a chat you have left alone, 2 minutes before its prompt cache expires. It does
+so only when all of these hold at that moment:
+
+- Claude is not working.
+- The cache is still warm, with at least 30 seconds left. After your computer was asleep, the moment has passed and the
+  mod does nothing.
+- Nothing has compacted the chat since its last request, Claude Code's own compaction included.
+- The chat is larger than what your past compacts left behind, on average.
+- Compacting now, plus writing the smaller chat to the cache when you come back, costs less than writing the whole chat
+  to the cache when you come back.
+
+A compact that is skipped or fails is told in a short message, as for "Compact now". The rule assumes you come back to
+the chat. If you never do, the compact was wasted.
 
 ## Prices
 
@@ -148,8 +169,9 @@ holds the list of prompts since the last compact, with the number of requests an
 after the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. With
 "Keep the first words of each prompt" turned off, no prompt text is kept.
 
-The mod's own store, also on your computer, holds the request counts of your last 20 prompts across all chats. They
-set the size of a large prompt.
+The mod's own store, also on your computer, holds what all your chats share: the idle compact switch, the request
+counts of your last 20 prompts, which set the size of a large prompt, and the sizes the last 20 compacts left behind,
+which idle compact compares a chat with.
 
 The mod sends nothing anywhere.
 

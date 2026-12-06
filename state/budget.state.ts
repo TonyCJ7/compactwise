@@ -9,6 +9,8 @@ const compactedSizes = atom({ plugin: "compactwise", key: "compactedSizes" } as 
 const isAwaitingCompactedSize = atom({ plugin: "compactwise", key: "isAwaitingCompactedSize" } as const, false);
 const carriedDollars = atom({ plugin: "compactwise", key: "carriedDollars" } as const, 0);
 const isCompacting = atom({ plugin: "compactwise", key: "isCompacting" } as const, false);
+const isPrecomputedSinceRequest = atom({ plugin: "compactwise", key: "isPrecomputedSinceRequest" } as const, false);
+const recentCompactedSizes = atom({ plugin: "compactwise", key: "recentCompactedSizes" } as const, []);
 
 export async function readBudgetState($: EngineInterface): Promise<BudgetState> {
   return {
@@ -16,6 +18,8 @@ export async function readBudgetState($: EngineInterface): Promise<BudgetState> 
     isAwaitingCompactedSize: (await read($, isAwaitingCompactedSize)) === true,
     carriedDollars: toKeptDollars(await read($, carriedDollars)),
     isCompacting: await read($, isCompacting),
+    isPrecomputedSinceRequest: await read($, isPrecomputedSinceRequest),
+    recentCompactedSizes: await read($, recentCompactedSizes),
   };
 }
 
@@ -50,4 +54,12 @@ export async function claimCompacting($: EngineInterface): Promise<boolean> {
 
 export async function clearCompacting($: EngineInterface): Promise<void> {
   await update($, isCompacting, () => false);
+}
+
+export async function setPrecomputedSinceRequest($: EngineInterface, isPrecomputed: boolean): Promise<void> {
+  await update($, isPrecomputedSinceRequest, () => isPrecomputed);
+}
+
+export async function setRecentCompactedSizes($: EngineInterface, sizes: number[]): Promise<void> {
+  await update($, recentCompactedSizes, () => sizes);
 }

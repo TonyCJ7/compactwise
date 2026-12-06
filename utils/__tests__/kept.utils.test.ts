@@ -2,7 +2,7 @@ import { expect, test } from "claude-code/testing";
 
 import { AGENT_TURN_PREFIXES } from "../../constants/prompt.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
-import { toCompactedSizes, toKeptCache, toKeptDollars, toPrompts, toRecentList } from "../kept.utils";
+import { toCompactedSizes, toKeptCache, toKeptDollars, toPrompts, toRecentList, toSettings } from "../kept.utils";
 
 const TYPED_PROMPT = {
   text: "Rename the parser's entry point",
@@ -168,4 +168,20 @@ test("a stored recent list longer than twenty keeps its last twenty entries", ()
   const counts = Array.from({ length: 25 }, (_, index) => index + 1);
 
   expect(toRecentList(counts)).toEqual(counts.slice(5));
+});
+
+test("stored settings that are not a record with a yes-or-no idle switch give the defaults", () => {
+  const defaults = { isIdleCompactOn: false };
+
+  expect(toSettings(undefined)).toEqual(defaults);
+  expect(toSettings(null)).toEqual(defaults);
+  expect(toSettings([true])).toEqual(defaults);
+  expect(toSettings({})).toEqual(defaults);
+  expect(toSettings({ isIdleCompactOn: "true" })).toEqual(defaults);
+  expect(toSettings({ isIdleCompactOn: 1 })).toEqual(defaults);
+});
+
+test("stored settings with a yes-or-no idle switch keep it", () => {
+  expect(toSettings({ isIdleCompactOn: true })).toEqual({ isIdleCompactOn: true });
+  expect(toSettings({ isIdleCompactOn: false })).toEqual({ isIdleCompactOn: false });
 });

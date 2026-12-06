@@ -1,6 +1,6 @@
 import type { EngineInterface, PluginOptions, SessionContextUsage, Timer } from "claude-code";
 
-import { RECENT_REQUEST_COUNTS_KEY } from "../constants/store.constants";
+import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY } from "../constants/store.constants";
 import { SETTLE_MS } from "../constants/view.constants";
 import {
   readChatState,
@@ -11,14 +11,16 @@ import {
   setNow,
   updateContext,
 } from "../state/chat.state";
+import { setRecentCompactedSizes } from "../state/budget.state";
 import { setRecentRequestCounts } from "../state/prompt.state";
-import { setOptions } from "../state/setting.state";
+import { setOptions, setSettings } from "../state/setting.state";
 import type { MayBeUndefined } from "../types/common.types";
 import type { ModOptions } from "../types/state.types";
 import { fixedPartOf, toAutoCompactReading } from "./budget.utils";
 import { toCacheReading } from "./cache.utils";
+import { armIdleTimer } from "./idle.utils";
 import { readExtraPrices } from "./price.utils";
-import { readRecentList } from "./store.utils";
+import { readRecentList, readSettings } from "./store.utils";
 
 // Never "full": it sends dozens of count requests and, with no network, can fail to return for minutes.
 const QUICK_BREAKDOWN = { breakdown: "summary" } as const;
@@ -73,7 +75,9 @@ export async function startChat($: EngineInterface, modOptions: ModOptions): Pro
   const { context, promptCache } = await $.session.usage(QUICK_BREAKDOWN);
 
   await setOptions($, modOptions);
+  await setSettings($, await readSettings($));
   await setRecentRequestCounts($, await readRecentList($, RECENT_REQUEST_COUNTS_KEY));
+  await setRecentCompactedSizes($, await readRecentList($, RECENT_COMPACTED_SIZES_KEY));
   await updateContext($, { window: context.window });
   await writeSize($, context);
   await setModel($, await $.session.model());
@@ -89,4 +93,6 @@ export async function startChat($: EngineInterface, modOptions: ModOptions): Pro
   settleTimer = $.clock.after(SETTLE_MS, async () => {
     await refreshEstimatedSize($);
   });
+
+  await armIdleTimer($);
 }

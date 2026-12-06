@@ -1,7 +1,9 @@
 import type { EngineInterface } from "claude-code";
 
 import { RECENT_KEPT } from "../constants/budget.constants";
-import { toRecentList } from "./kept.utils";
+import { SETTINGS_KEY } from "../constants/store.constants";
+import type { ModSettings } from "../types/state.types";
+import { toRecentList, toSettings } from "./kept.utils";
 
 export async function readRecentList($: EngineInterface, key: string): Promise<number[]> {
   const stored = await $.store.get(key).catch(() => undefined);
@@ -31,4 +33,14 @@ export async function addToLastRecent($: EngineInterface, key: string, value: nu
   }
 
   return writeRecentList($, key, [...list.slice(0, -1), last + value]);
+}
+
+export async function readSettings($: EngineInterface): Promise<ModSettings> {
+  const stored = await $.store.get(SETTINGS_KEY).catch(() => undefined);
+
+  return toSettings(stored);
+}
+
+export async function saveSettings($: EngineInterface, settings: ModSettings): Promise<void> {
+  await $.store.set(SETTINGS_KEY, settings);
 }

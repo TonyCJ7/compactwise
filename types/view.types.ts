@@ -2,7 +2,7 @@ import type { Color } from "claude-code";
 
 import type { MapToUnion } from "./common.types";
 import type { CacheReading, MayBeNull, ModelPrice } from "./state.types";
-import type { BAND_ACTIONS, DETAILS_ROW_LABELS, LEVELS } from "../constants/view.constants";
+import type { BAND_ACTIONS, DETAILS_ACTIONS, DETAILS_ROW_LABELS, LEVELS } from "../constants/view.constants";
 
 export type Level = MapToUnion<typeof LEVELS>;
 
@@ -50,10 +50,24 @@ export type PromptRow = {
   dollars: string;
 };
 
+export type DetailsAction = MapToUnion<typeof DETAILS_ACTIONS>;
+
+export type SettingOption = {
+  value: DetailsAction;
+  label: string;
+  isSelected: boolean;
+};
+
+export type SettingView = {
+  label: string;
+  options: SettingOption[];
+};
+
 export type DetailsView = {
   heading: string;
   rows: DetailsRow[];
   prompts: PromptRow[];
+  settings: SettingView[];
 };
 
 export type CacheNoticeInput = {

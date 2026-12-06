@@ -1,5 +1,6 @@
 import type { On } from "claude-code";
 
+import { setPrecomputedSinceRequest } from "../state/budget.state";
 import { afterCompact } from "../utils/compact.utils";
 
 export function onSessionCompact(on: On): void {
@@ -7,7 +8,13 @@ export function onSessionCompact(on: On): void {
   on("session.compact", async ($, e, next) => {
     const result = await next(e);
 
-    if (e.agentId !== undefined || e.trigger === "precompute" || result.skip !== undefined) {
+    if (e.agentId !== undefined || result.skip !== undefined) {
+      return result;
+    }
+
+    if (e.trigger === "precompute") {
+      await setPrecomputedSinceRequest($, true);
+
       return result;
     }
 

@@ -5,8 +5,11 @@ import {
   CACHE_DOT,
   COMPACT_NOW_LABEL,
   COMPACTING_TEXT,
+  DETAILS_ACTIONS,
   DETAILS_ROW_LABELS,
   ESTIMATE_MARK,
+  IDLE_SETTING_LABEL,
+  IDLE_SETTING_TEXT,
   LEVEL_COLORS,
   LEVELS,
   NO_PROMPT_TEXT,
@@ -16,7 +19,14 @@ import {
 import type { Budget } from "../types/budget.types";
 import type { MayBeUndefined } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
-import type { CacheReading, ContextReading, MayBeNull, ModelPrice, PromptRecord } from "../types/state.types";
+import type {
+  CacheReading,
+  ContextReading,
+  MayBeNull,
+  ModelPrice,
+  ModSettings,
+  PromptRecord,
+} from "../types/state.types";
 import type {
   BandButton,
   BandView,
@@ -26,6 +36,7 @@ import type {
   LevelColors,
   Note,
   PromptRow,
+  SettingView,
 } from "../types/view.types";
 import { isNearAutoCompact, isNearlyFull, largePromptSize, levelFor, readBudget } from "./budget.utils";
 import { cacheNotice, isNearExpiry, timeLeftMs } from "./cache.utils";
@@ -341,16 +352,31 @@ const promptRowsOf = (promptLog: PromptRecord[]): PromptRow[] => {
   return rows.reverse();
 };
 
+const idleSettingOf = ({ isIdleCompactOn }: ModSettings): SettingView => {
+  return {
+    label: IDLE_SETTING_LABEL,
+    options: [
+      {
+        value: DETAILS_ACTIONS.TOGGLE_IDLE,
+        label: IDLE_SETTING_TEXT,
+        isSelected: isIdleCompactOn,
+      },
+    ],
+  };
+};
+
 export const readDetailsView = (snapshot: Snapshot): DetailsView => {
   const band = readBandView(snapshot, snapshot.isTurnRunning);
   const heading = headingOf(snapshot);
   const prompts = promptRowsOf(snapshot.promptLog);
+  const settings = [idleSettingOf(snapshot.settings)];
 
   if (band === null) {
     return {
       heading,
       rows: [],
       prompts,
+      settings,
     };
   }
 
@@ -373,6 +399,7 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
     heading,
     rows: rows.filter((row) => row !== null),
     prompts,
+    settings,
   };
 };
 

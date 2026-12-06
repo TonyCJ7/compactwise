@@ -6,6 +6,7 @@ import {
   BAND_ACTIONS,
   COMPACT_NOW_LABEL,
   COMPACTING_TEXT,
+  DETAILS_ACTIONS,
   LEVELS,
   NO_PROMPT_TEXT,
 } from "../../constants/view.constants";
@@ -596,7 +597,7 @@ test("the prompts are listed newest first, and a prompt with no kept text says s
   expect(readDetailsView(chatAt(LARGE_CONTEXT)).prompts).toEqual([]);
 });
 
-test("while the window is unknown the details view has no rows", () => {
+test("while the window is unknown the details view has no rows, and still has the idle compact row", () => {
   const unknownWindow = chatAt(LARGE_CONTEXT, {
     context: {
       tokens: LARGE_CONTEXT,
@@ -607,4 +608,26 @@ test("while the window is unknown the details view has no rows", () => {
   });
 
   expect(readDetailsView(unknownWindow).rows).toEqual([]);
+  expect(readDetailsView(unknownWindow).settings).toHaveLength(1);
+});
+
+test("the details view gives the idle compact row, checked only while the switch is on", () => {
+  const optionOf = (isIdleCompactOn: boolean) => {
+    return readDetailsView(chatAt(LARGE_CONTEXT, { settings: { isIdleCompactOn } })).settings;
+  };
+  const rowOf = (isSelected: boolean) => [
+    {
+      label: "Idle compact",
+      options: [
+        {
+          value: DETAILS_ACTIONS.TOGGLE_IDLE,
+          label: "Compact 2 minutes before the cache expires",
+          isSelected,
+        },
+      ],
+    },
+  ];
+
+  expect(optionOf(false)).toEqual(rowOf(false));
+  expect(optionOf(true)).toEqual(rowOf(true));
 });

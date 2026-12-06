@@ -88,6 +88,20 @@ export const NO_PROMPTS_TEXT = "No prompt has finished since the last compact.";
 
 export const NO_PROMPT_TEXT = "(no typed prompt)";
 
+export const DETAILS_ACTIONS = {
+  TOGGLE_IDLE: "toggleIdle",
+} as const;
+
+export const IDLE_SETTING_LABEL = "Idle compact";
+
+export const IDLE_SETTING_TEXT = "Compact 2 minutes before the cache expires";
+
+export const CHECKED_MARK = "[x]";
+
+export const UNCHECKED_MARK = "[ ]";
+
+export const SETTINGS_NOT_SAVED_TEXT = "Idle compact could not be saved. Try again.";
+
 export const SURFACES = {
   TERMINAL: "terminal",
 } as const satisfies Record<string, RenderSurface>;

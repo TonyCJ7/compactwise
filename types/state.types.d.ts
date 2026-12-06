@@ -50,6 +50,10 @@ export type CompactedSizes = {
   writtenTokens: number;
 };
 
+export type ModSettings = {
+  isIdleCompactOn: boolean;
+};
+
 declare module "claude-code" {
   interface PluginState {
     compactwise: {
@@ -64,10 +68,13 @@ declare module "claude-code" {
       isAwaitingCompactedSize: boolean;
       carriedDollars: number;
       isCompacting: boolean;
+      isPrecomputedSinceRequest: boolean;
+      recentCompactedSizes: number[];
       promptLog: PromptRecord[];
       runningTurn: PromptRecord;
       recentRequestCounts: number[];
       options: ModOptions;
+      settings: ModSettings;
     };
   }
 }

@@ -19,6 +19,8 @@ export const snapshotAt = (tokens: number, change: Partial<Snapshot> = {}): Snap
     isAwaitingCompactedSize: false,
     carriedDollars: 0,
     isCompacting: false,
+    isPrecomputedSinceRequest: false,
+    recentCompactedSizes: [],
     promptLog: [],
     runningTurn: {
       text: "",
@@ -32,6 +34,9 @@ export const snapshotAt = (tokens: number, change: Partial<Snapshot> = {}): Snap
         unread: [],
       },
       keepsPromptText: true,
+    },
+    settings: {
+      isIdleCompactOn: false,
     },
     ...change,
   };

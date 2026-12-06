@@ -18,7 +18,7 @@ import { LEVELS } from "../constants/view.constants";
 import type { Budget, CompactForecast } from "../types/budget.types";
 import type { MayBeUndefined } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
-import type { AutoCompactReading, ContextReading, MayBeNull } from "../types/state.types";
+import type { AutoCompactReading, ContextReading, MayBeNull, ModelPrice } from "../types/state.types";
 import type { Level } from "../types/view.types";
 import { lifetimeOf } from "./cache.utils";
 import { percentOf } from "./format.utils";
@@ -75,7 +75,11 @@ export const sizeAfterCompact = ({ compactedSizes, fixedPartTokens }: Snapshot):
   return fixedPartTokens + ASSUMED_KEPT_BY_COMPACT_TOKENS;
 };
 
-const forecastOf = (tokens: number, model: MayBeNull<string>, snapshot: Snapshot): MayBeNull<CompactForecast> => {
+export const compactForecastOf = (
+  tokens: number,
+  model: MayBeNull<string>,
+  snapshot: Snapshot,
+): MayBeNull<CompactForecast> => {
   const sizeAfterTokens = sizeAfterCompact(snapshot);
 
   if (sizeAfterTokens === null) {
@@ -101,16 +105,19 @@ const extraDollarsOf = (tokens: number, { sizeAfterTokens, price, priceAfter }: 
   return Math.max(0, readDollars(tokens, price) - readDollars(sizeAfterTokens, priceAfter));
 };
 
+export const summaryDollarsOf = (tokens: number, price: ModelPrice): number => {
+  return readDollars(tokens, price) + (ASSUMED_SUMMARY_OUTPUT_TOKENS * price.output) / TOKENS_PER_MILLION;
+};
+
 const compactDollarsOf = (snapshot: Snapshot, { sizeAfterTokens, price, priceAfter }: CompactForecast): number => {
   const writtenTokens = snapshot.compactedSizes?.writtenTokens ?? sizeAfterTokens * ASSUMED_WRITTEN_SHARE;
 
-  return readDollars(snapshot.context.tokens, price)
-    + (ASSUMED_SUMMARY_OUTPUT_TOKENS * price.output) / TOKENS_PER_MILLION
+  return summaryDollarsOf(snapshot.context.tokens, price)
     + writeDollars(writtenTokens, priceAfter, lifetimeOf(snapshot.cache));
 };
 
 export const extraDollarsAt = (tokens: number, model: MayBeNull<string>, snapshot: Snapshot): number => {
-  const forecast = forecastOf(tokens, model, snapshot);
+  const forecast = compactForecastOf(tokens, model, snapshot);
 
   if (forecast === null) {
     return 0;
@@ -120,7 +127,7 @@ export const extraDollarsAt = (tokens: number, model: MayBeNull<string>, snapsho
 };
 
 export const compactCostDollars = (snapshot: Snapshot): MayBeNull<number> => {
-  const forecast = forecastOf(snapshot.context.tokens, snapshot.model, snapshot);
+  const forecast = compactForecastOf(snapshot.context.tokens, snapshot.model, snapshot);
 
   if (forecast === null) {
     return null;
@@ -131,7 +138,7 @@ export const compactCostDollars = (snapshot: Snapshot): MayBeNull<number> => {
 
 export const readBudget = (snapshot: Snapshot): MayBeNull<Budget> => {
   const { context, carriedDollars } = snapshot;
-  const forecast = forecastOf(context.tokens, snapshot.model, snapshot);
+  const forecast = compactForecastOf(context.tokens, snapshot.model, snapshot);
 
   if (forecast === null) {
     return null;
