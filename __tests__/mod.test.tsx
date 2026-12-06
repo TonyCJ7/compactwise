@@ -1,12 +1,24 @@
 import { expect, test } from "claude-code/testing";
-import type { Engine } from "claude-code/testing";
+import type { RenderSurface } from "claude-code";
 
-import { DETAILS_LABEL, DETAILS_PANE_ID } from "../constants/view.constants";
+import { CHECK_STATUSES, DROP_REASONS } from "../constants/check.constants";
+import { AUTO_COMPACT_MODES } from "../constants/store.constants";
+import { AUTO_COMPACT_NOTICE, DETAILS_LABEL, DETAILS_PANE_ID, MODE_LABELS } from "../constants/view.constants";
 import { mountBand } from "../utils/band.test.utils";
-import { SUMMARY, fakeChat, sendPrompt } from "../utils/chat.test.utils";
+import { SUMMARY, fakeChat, keptTrackingOf, sendPrompt, startSession } from "../utils/chat.test.utils";
 import { mountDetails } from "../utils/details.test.utils";
 import { toCompactedSizes, toPrompts } from "../utils/kept.utils";
 import { expectDollars } from "../utils/money.test.utils";
+import {
+  ALL_DONE_MS,
+  COMPACTING_MODEL,
+  FIRST_PROMPT,
+  NEW_PROMPT,
+  enteredTexts,
+  setUp,
+  typePrompt,
+  typeToEnd,
+} from "../utils/submit.test.utils";
 import type { FakeChat } from "../types/chat.test.types";
 
 const MODEL = "claude-fable-5-2";
@@ -19,10 +31,6 @@ const KEPT_PROMPT = {
   text: "Carry on",
   requests: 1,
   dollars: 1.25,
-};
-
-const startSession = async ($: Engine): Promise<void> => {
-  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
 };
 
 test("two prompts, a compaction and one more prompt keep one prompt and show the new size", async ($, on) => {
@@ -111,4 +119,50 @@ test("\"▸ Details\" opens the pane, which lists the finished prompts with thei
   expect(await pane.find({ type: "Text", text: "Rename the parser's entry point" })).toBeDefined();
   expect(await pane.find({ type: "Text", text: "$0.08" })).toBeDefined();
   await pane.unmount();
+});
+
+const SURFACES: RenderSurface[] = ["terminal", "vscode"];
+const SAVED_LABEL = "Saved by compacting";
+
+SURFACES.forEach((surface) => {
+  test(`on ${surface}, a chat past its budget asks once, then compacts for a new task and sends it once`, async (
+    $,
+    on,
+  ) => {
+    const run = setUp(on, null, COMPACTING_MODEL, 0);
+
+    await $.session.start({ cwd: "/", surface, isInteractive: true });
+    await typeToEnd($, run, FIRST_PROMPT);
+
+    const band = await mountBand($, surface);
+
+    expect(await band.find({ type: "Text", text: AUTO_COMPACT_NOTICE })).toBeDefined();
+    expect(enteredTexts(run)).toEqual([FIRST_PROMPT]);
+    expect(run.model.calls).toEqual([]);
+    await band.press({ key: MODE_LABELS[AUTO_COMPACT_MODES.AUTO] });
+    await band.unmount();
+
+    const submitting = typePrompt($, NEW_PROMPT);
+
+    await run.clock.advance(ALL_DONE_MS);
+
+    expect(await submitting).toEqual({ drop: DROP_REASONS.COMPACTING });
+    expect(enteredTexts(run)).toEqual([FIRST_PROMPT, NEW_PROMPT]);
+    expect(run.chat.compactInstructions).toHaveLength(1);
+    expect(run.chat.kept.checkStatus?.value).toBe(CHECK_STATUSES.IDLE);
+    expect(run.toasts).toEqual([]);
+
+    const tracking = keptTrackingOf(run.chat);
+
+    expect(tracking.compactionCount).toBe(1);
+    expect(tracking.checkCount).toBe(1);
+
+    const pane = await mountDetails($, surface);
+
+    expect(await pane.find({ type: "Text", text: SAVED_LABEL })).toBeDefined();
+    expect(await pane.find({ type: "Text", text: "-$0.48 this chat · 1 compaction" })).toBeDefined();
+    expect(await pane.find({ type: "Text", text: "Checks" })).toBeDefined();
+    expect(await pane.find({ type: "Text", text: "1 · typical wait 2.0 s · $0.00" })).toBeDefined();
+    await pane.unmount();
+  });
 });

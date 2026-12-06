@@ -18,6 +18,7 @@ export type BudgetStateKey =
   | "isAwaitingCompactedSize"
   | "carriedDollars"
   | "isCompacting"
+  | "ownCompactCacheExpiresAt"
   | "isPrecomputedSinceRequest"
   | "recentCompactedSizes";
 
@@ -27,4 +28,4 @@ export type PromptState = Pick<Snapshot, "promptLog" | "runningTurn" | "recentRe
 
 export type SettingState = Pick<Snapshot, "options" | "settings" | "isQuestionShown">;
 
-export type CheckState = Pick<Snapshot, "checkStatus" | "heldPrompts">;
+export type CheckState = Pick<Snapshot, "checkStatus" | "heldPrompts" | "tracking">;

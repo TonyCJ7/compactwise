@@ -3,11 +3,16 @@ import type { Engine } from "claude-code/testing";
 import type { RenderSurface } from "claude-code";
 
 import { SETTINGS_KEY } from "../../../constants/store.constants";
-import { DETAILS_ACTIONS, DETAILS_PANE_TITLE, NO_PROMPT_TEXT } from "../../../constants/view.constants";
+import {
+  DETAILS_ACTIONS,
+  DETAILS_PANE_TITLE,
+  NO_PROMPT_TEXT,
+  TRACKING_LABEL_COLUMNS,
+} from "../../../constants/view.constants";
 import { fakeChat, recordToasts } from "../../../utils/chat.test.utils";
 import { IDLE_SWITCH, modeTextsOf, mountDetails } from "../../../utils/details.test.utils";
 import type { FakeChat } from "../../../types/chat.test.types";
-import type { PromptRecord } from "../../../types/state.types";
+import type { PromptRecord, Tracking } from "../../../types/state.types";
 
 const SURFACES = ["terminal", "vscode"] as const;
 const BUDGET_TEXT = "18 requests left · a compact costs $1.68 · carried so far $0.60";
@@ -280,4 +285,84 @@ test("off the terminal the wrapped options of a setting row keep a small gap, an
   // VS Code draws the step "xs" as no rows down, so the kit hands it on as 0.
   expect(await optionRowGapsOn($, "vscode")).toEqual([0, 0]);
   expect(await optionRowGapsOn($, "desktop")).toEqual(["xs", "xs"]);
+});
+
+const TRACKING: Tracking = {
+  checks: [
+    {
+      waitMs: 1400,
+      estimateWaitMs: 800,
+      estimate: 5,
+      actualRequests: 8,
+    },
+  ],
+  checkCount: 12,
+  checkDollars: 0.11,
+  compactionCount: 2,
+  compactionDollars: 1.68,
+  avoidedDollars: 3.89,
+  savingFromTokens: 100000,
+  savingCacheExpiresAt: null,
+};
+const TRACKING_TEXTS = [
+  "Saved by compacting",
+  "$2.10 this chat · 2 compactions",
+  "Checks",
+  "12 · typical wait 1.4 s · $0.11",
+  "estimate off by 3 requests on average",
+];
+
+const trackedChat = (tracking: unknown): FakeChat => {
+  const chat = keptChat([]);
+
+  chat.keptBefore.tracking = tracking;
+
+  return chat;
+};
+
+test("the pane shows what compacting saved and what the checks cost, on both surfaces", async ($, on) => {
+  fakeChat(on, trackedChat(TRACKING));
+
+  for (const surface of SURFACES) {
+    await startChat($, surface);
+
+    const pane = await mountDetails($, surface, { bodyColumns: 40 });
+    const savedLabel = await pane.find({ type: "Text", text: "Saved by compacting" });
+    const boxes = await pane.findAll({ type: "Box" });
+    const labelBoxes = boxes.filter((box) => box.props.width === TRACKING_LABEL_COLUMNS);
+
+    for (const text of TRACKING_TEXTS) {
+      expect(await pane.find({ type: "Text", text })).toBeDefined();
+    }
+
+    expect(savedLabel?.props.dimColor).toBe(true);
+    expect(labelBoxes).toHaveLength(3);
+    expect(labelBoxes.filter((box) => box.props.flexShrink !== 0)).toEqual([]);
+    await pane.unmount();
+  }
+});
+
+test("the pane shows no tracking line for a chat with nothing tracked", async ($, on) => {
+  fakeChat(on, keptChat([]));
+  await startChat($, "terminal");
+
+  const pane = await mountDetails($, "terminal");
+
+  expect(await pane.find({ type: "Text", text: "Saved by compacting" })).toBeUndefined();
+  expect(await pane.find({ type: "Text", text: "Checks" })).toBeUndefined();
+  await pane.unmount();
+});
+
+test("the pane shows no tracking line for a kept tracking of a wrong shape", async ($, on) => {
+  fakeChat(on, trackedChat({
+    ...TRACKING,
+    checkDollars: "0.11",
+  }));
+  await startChat($, "terminal");
+
+  const pane = await mountDetails($, "terminal");
+
+  expect(await pane.find({ type: "Text", text: "Saved by compacting" })).toBeUndefined();
+  expect(await pane.find({ type: "Text", text: "Checks" })).toBeUndefined();
+  await pane.unmount();
 });

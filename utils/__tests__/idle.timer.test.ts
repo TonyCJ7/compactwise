@@ -8,10 +8,20 @@ import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { RECENT_COMPACTED_SIZES_KEY, SETTINGS_KEY } from "../../constants/store.constants";
 import type { FakeChat } from "../../types/chat.test.types";
 import type { ModSettings } from "../../types/state.types";
-import { FAKE_SESSION, SUMMARY, fakeChat, recordToasts } from "../chat.test.utils";
+import {
+  FAKE_SESSION,
+  SUMMARY,
+  fakeChat,
+  keptTrackingOf,
+  recordToasts,
+  sendPrompt,
+  startSession,
+} from "../chat.test.utils";
+import { expectDollars } from "../money.test.utils";
 
 const EXPIRES_AT = FAKE_SESSION.now + 60 * MINUTE_MS;
 const FIRES_AFTER_MS = 58 * MINUTE_MS;
+const COMPACT_MS = 1000;
 const SWITCH_ON: ModSettings = {
   mode: null,
   isIdleCompactOn: true,
@@ -44,10 +54,6 @@ const idleChat = (on: On, settings: ModSettings): FakeChat => ({
   },
   kept: {},
 });
-
-const startSession = async ($: Engine): Promise<void> => {
-  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
-};
 
 const idleCompactsOf = (chat: FakeChat): number => {
   return (chat.compactInstructions ?? [])
@@ -257,4 +263,79 @@ test("an idle compact the engine skips is told in a toast", async ($, on) => {
   await chat.clock?.advance(FIRES_AFTER_MS);
 
   expect(toasts).toEqual(["Compact was skipped: made-up reason."]);
+});
+
+const IDLE_COMPACT_DOLLARS = 0.48;
+const FIRST_WRITE_DOLLARS = 1.2;
+const READ_AVOIDED_DOLLARS = 0.06;
+const REWRITE_AVOIDED_DOLLARS = 6.4;
+
+const returnAfterIdleCompact = async ($: Engine, chat: FakeChat, returnAt: number): Promise<void> => {
+  await startSession($);
+  await chat.clock?.advance(FIRES_AFTER_MS);
+  await chat.clock?.advance(returnAt - FAKE_SESSION.now - FIRES_AFTER_MS);
+  chat.tokens = 100000;
+  chat.writtenTokens = 75000;
+  await sendPrompt($, "back", "Carry on");
+};
+
+test("a return once the old chat's cache expired counts the rewrite the idle compact spared, then the reads", async (
+  $,
+  on,
+) => {
+  const chat = idleChat(on, SWITCH_ON);
+
+  fakeChat(on, chat);
+  await returnAfterIdleCompact($, chat, EXPIRES_AT);
+
+  expect(idleCompactsOf(chat)).toBe(1);
+  expectDollars(keptTrackingOf(chat).avoidedDollars, REWRITE_AVOIDED_DOLLARS);
+  expectDollars(keptTrackingOf(chat).compactionDollars, IDLE_COMPACT_DOLLARS + FIRST_WRITE_DOLLARS);
+
+  chat.writtenTokens = 2000;
+  await sendPrompt($, "later", "And the tests");
+
+  expectDollars(keptTrackingOf(chat).avoidedDollars, REWRITE_AVOIDED_DOLLARS + READ_AVOIDED_DOLLARS);
+  expectDollars(keptTrackingOf(chat).compactionDollars, IDLE_COMPACT_DOLLARS + FIRST_WRITE_DOLLARS);
+});
+
+test("a return one millisecond before the old chat's cache expires counts the read avoided only", async ($, on) => {
+  const chat = idleChat(on, SWITCH_ON);
+
+  fakeChat(on, chat);
+  await returnAfterIdleCompact($, chat, EXPIRES_AT - 1);
+
+  expect(idleCompactsOf(chat)).toBe(1);
+  expectDollars(keptTrackingOf(chat).avoidedDollars, READ_AVOIDED_DOLLARS);
+  expectDollars(keptTrackingOf(chat).compactionDollars, IDLE_COMPACT_DOLLARS + FIRST_WRITE_DOLLARS);
+});
+
+test("a new cache reading while the idle compact runs leaves the expiry read before it, so the return is cold", async (
+  $,
+  on,
+) => {
+  const chat: FakeChat = {
+    ...idleChat(on, SWITCH_ON),
+    compactMs: COMPACT_MS,
+  };
+
+  answerMeasures(on);
+  fakeChat(on, chat);
+  await startSession($);
+  await chat.clock?.advance(FIRES_AFTER_MS + COMPACT_MS / 2);
+
+  expect(idleCompactsOf(chat)).toBe(1);
+  expect(chat.kept.tracking).toBeUndefined();
+
+  await measureCacheExpiringAt($, chat, EXPIRES_AT + FIRES_AFTER_MS);
+  await chat.clock?.advance(COMPACT_MS / 2);
+
+  expect(keptTrackingOf(chat).savingCacheExpiresAt).toBe(EXPIRES_AT);
+
+  await chat.clock?.advance(EXPIRES_AT - FAKE_SESSION.now - FIRES_AFTER_MS - COMPACT_MS);
+  chat.tokens = 100000;
+  chat.writtenTokens = 75000;
+  await sendPrompt($, "back", "Carry on");
+
+  expectDollars(keptTrackingOf(chat).avoidedDollars, REWRITE_AVOIDED_DOLLARS);
 });

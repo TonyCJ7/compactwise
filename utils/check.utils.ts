@@ -1,15 +1,19 @@
 import type { EngineInterface, ModelCompleteRequest, ModelCompleteResult, PromptSubmitInput } from "claude-code";
 
 import { CHECK_DECISIONS, CONFIDENCE_BAR, HABIT_EXAMPLES_KEPT } from "../constants/check.constants";
-import type { BreakVerdict, CheckDecision, CheckDecisionInput, Habits } from "../types/check.types";
+import { changeTracking } from "../state/check.state";
+import type { BreakVerdict, CheckDecision, CheckDecisionInput, Habits, SettledCall } from "../types/check.types";
 import type { UnknownRecord } from "../types/common.types";
 import type { Snapshot } from "../types/snapshot.types";
-import type { MayBeNull } from "../types/state.types";
+import type { CheckRecord, MayBeNull } from "../types/state.types";
 import { largePromptSize, readBudget } from "./budget.utils";
+import { lifetimeOf } from "./cache.utils";
 import { breakRequest, buildDigest, estimateRequest } from "./digest.utils";
 import { typedTextOf } from "./format.utils";
 import { isRecord, isRequestCount } from "./kept.utils";
+import { findPrice, promptTokensOf, usageDollars } from "./price.utils";
 import { isAgentTurn } from "./prompt.utils";
+import { addCheck, addCheckDollars, isEstimateSlow } from "./tracking.utils";
 
 const MENTION_AT_WORD_START = /(^|\s)@\S/;
 const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
@@ -140,10 +144,35 @@ async function completeOrNull(
   }
 }
 
+async function completeTimed(
+  $: EngineInterface,
+  request: ModelCompleteRequest,
+  signal: AbortSignal,
+): Promise<SettledCall> {
+  const result = await completeOrNull($, request, signal);
+
+  return {
+    result,
+    settledAt: await $.clock.now(),
+  };
+}
+
 const replyTextOf = (result: MayBeNull<ModelCompleteResult>): string => {
   return result !== null && result.isAnswered
     ? result.text
     : "";
+};
+
+const callDollarsOf = (result: MayBeNull<ModelCompleteResult>, { options, cache }: Snapshot): number => {
+  if (result?.model === undefined) {
+    return 0;
+  }
+
+  const price = findPrice(result.model, promptTokensOf(result.usage), options.extraPrices.prices);
+
+  return price === undefined
+    ? 0
+    : usageDollars(result.usage, price, lifetimeOf(cache));
 };
 
 export async function runCheck(
@@ -152,16 +181,39 @@ export async function runCheck(
   newPrompt: string,
   signal: AbortSignal,
 ): Promise<CheckDecision> {
+  const waitStartedAt = await $.clock.now();
   const requestsLeft = readBudget(snapshot)?.requestsLeft ?? 0;
   const digest = buildDigest(await $.session.messages(), newPrompt);
+  const callsStartedAt = await $.clock.now();
   const breakCall = completeOrNull($, breakRequest(digest), signal);
-  const estimateCall = requestsLeft > 0
-    ? completeOrNull($, estimateRequest(digest, habitsOf(snapshot)), signal)
+  const estimateCall = requestsLeft > 0 && !isEstimateSlow(snapshot.tracking.checks)
+    ? completeTimed($, estimateRequest(digest, habitsOf(snapshot)), signal)
     : null;
-  const estimate = parseEstimate(replyTextOf(await estimateCall));
+  const settledEstimate = await estimateCall;
+  const estimateResult = settledEstimate?.result ?? null;
+  const estimate = parseEstimate(replyTextOf(estimateResult));
   const verdict = isCoveredByBudget(estimate, requestsLeft)
     ? null
     : parseBreak(replyTextOf(await breakCall));
+  const record: CheckRecord = {
+    waitMs: (await $.clock.now()) - waitStartedAt,
+    estimateWaitMs: settledEstimate === null
+      ? null
+      : settledEstimate.settledAt - callsStartedAt,
+    estimate,
+    actualRequests: null,
+  };
+
+  await changeTracking($, (tracking) => addCheck(tracking, record));
+
+  // The break check can answer after the decision; its cost is added then, and the prompt does not wait for it.
+  void breakCall
+    .then((breakResult) => {
+      const dollars = callDollarsOf(estimateResult, snapshot) + callDollarsOf(breakResult, snapshot);
+
+      return changeTracking($, (tracking) => addCheckDollars(tracking, dollars));
+    })
+    .catch(() => undefined);
 
   return decideAfterCheck({
     requestsLeft,

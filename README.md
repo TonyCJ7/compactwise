@@ -109,6 +109,10 @@ Prompts since the last compact            requests     cost
  2  refactor the price table…                  14     $1.32
  1  why does the test fail…                     6     $0.51
 
+Saved by compacting   $2.10 this chat · 2 compactions
+Checks                12 · typical wait 1.4 s · $0.11
+                      estimate off by 3 requests on average
+
 Auto compact   ( ) Off   (•) Ask me each time   ( ) Compact automatically
 Idle compact   [ ] Compact 2 minutes before the cache expires
 ```
@@ -119,6 +123,20 @@ Idle compact   [ ] Compact 2 minutes before the cache expires
 - Budget: the band's budget text, then what a compact costs and what the chat has carried since the last compact.
 - Prompts: each prompt that finished since the last compact, newest first, with its requests and its cost. A prompt
   whose text is not kept reads `(no typed prompt)`.
+- Saved by compacting: what the compacts the mod made for you have saved in this chat, so far. After a compact, every
+  request reads fewer old messages from the cache. The mod adds up what those requests did not pay, then takes off what
+  the compacts cost and what the checks cost. When you come back to a chat after its cache expired, the first request
+  counts the cost of writing the whole old chat to the cache again, which the compact spared you. The figure can be
+  below zero, for example `-$0.48` right after a compact, before any request has gained from it. It is shown as it is.
+  The line shows the number of compacts too. It is left out until the mod has made one.
+- Checks: how many of your prompts the mod checked, the typical wait they caused (the middle one of the waits), and
+  what the two model calls of the checks cost together. It is left out until a prompt has been checked.
+- estimate off by: once a checked prompt whose requests were estimated has finished, how many requests the estimate
+  missed by, on average. No estimate is made once the budget is used up, so the line can stay away.
+
+The mod counts what a compact saves until the next compact of any kind: its own, Claude Code's own, or one you typed.
+Then it stops, because the chat is no longer the one it was counting for. Every figure here is an estimate at list
+price, like all the others.
 
 Without a known price for the model, the Now and Budget rows are left out.
 
@@ -136,6 +154,12 @@ Three buttons answer it:
 - Off: the mod never compacts before a prompt. "Compact now" still shows when no request is left.
 - Ask me each time: when the check finds new work, the band asks whether to compact first.
 - Compact automatically: when the check finds new work, the mod compacts, then sends your prompt.
+
+A prompt you type is not lost while the mod works on an earlier one:
+
+- While the mod compacts for an earlier prompt, your new prompt is sent after it, in order.
+- While the band asks, your new prompt closes the question. Both prompts are sent as they are, in order, without a
+  compact.
 
 Until you press one, the mod acts as "Off". The choice is saved for all your chats. Change it in the "Auto compact" row
 of the details pane, where the chosen one is marked `(•)`. When it cannot be saved, a short message says so and the row
@@ -187,8 +211,10 @@ Set these when you install the mod, or later in `/config`.
 
 The mod keeps what belongs to one chat in the chat's own transcript, which Claude Code keeps on your computer. It
 holds the list of prompts since the last compact, with the number of requests and the cost of each, the sizes measured
-after the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. With
-"Keep the first words of each prompt" turned off, no prompt text is kept.
+after the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. It also
+holds the figures of the two tracking lines of the details pane, the same way: what the compacts saved and cost, and
+what the checks cost, with the waits and estimates of the last 50 checks. With "Keep the first words of each prompt"
+turned off, no prompt text is kept.
 
 The mod's own store, also on your computer, holds what all your chats share: the auto compact choice, the idle
 compact switch, the request counts of your last 20 prompts, which set the size of a large prompt, and the sizes the

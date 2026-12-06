@@ -3,9 +3,12 @@ import { expect, test } from "claude-code/testing";
 import { PROMPT_PREVIEW_CHARACTERS } from "../../constants/view.constants";
 import {
   formatAge,
+  formatCompactions,
   formatDollars,
   formatMinutes,
+  formatSeconds,
   formatShortMinutes,
+  formatSignedDollars,
   formatTokens,
   percentOf,
   previewOf,
@@ -48,6 +51,29 @@ test("dollars are shown to the cent, and a figure below one cent says so", () =>
   expect(formatDollars(0.0099)).toBe("under $0.01");
   expect(formatDollars(0.004)).toBe("under $0.01");
   expect(formatDollars(0)).toBe("$0.00");
+});
+
+test("a figure below zero has its minus sign in front of the dollar sign", () => {
+  expect(formatSignedDollars(-1.08)).toBe("-$1.08");
+  expect(formatSignedDollars(-0.01)).toBe("-$0.01");
+  expect(formatSignedDollars(-0.004)).toBe("$0.00");
+  expect(formatSignedDollars(0.004)).toBe("$0.00");
+  expect(formatSignedDollars(0)).toBe("$0.00");
+  expect(formatSignedDollars(0.72)).toBe("$0.72");
+  expect(formatSignedDollars(2.1)).toBe("$2.10");
+});
+
+test("seconds have one decimal", () => {
+  expect(formatSeconds(1400)).toBe("1.4 s");
+  expect(formatSeconds(1449)).toBe("1.4 s");
+  expect(formatSeconds(0)).toBe("0.0 s");
+  expect(formatSeconds(12000)).toBe("12.0 s");
+});
+
+test("one compaction is singular, and any other count is plural", () => {
+  expect(formatCompactions(1)).toBe("1 compaction");
+  expect(formatCompactions(2)).toBe("2 compactions");
+  expect(formatCompactions(0)).toBe("0 compactions");
 });
 
 test("minutes are whole and at least one", () => {

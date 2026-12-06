@@ -1,8 +1,18 @@
 import { expect, test } from "claude-code/testing";
 
+import { CHECKS_KEPT, EMPTY_TRACKING } from "../../constants/check.constants";
 import { AGENT_TURN_PREFIXES } from "../../constants/prompt.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
-import { toCompactedSizes, toKeptCache, toKeptDollars, toPrompts, toRecentList, toSettings } from "../kept.utils";
+import type { CheckRecord, Tracking } from "../../types/state.types";
+import {
+  toCompactedSizes,
+  toKeptCache,
+  toKeptDollars,
+  toPrompts,
+  toRecentList,
+  toSettings,
+  toTracking,
+} from "../kept.utils";
 
 const TYPED_PROMPT = {
   text: "Rename the parser's entry point",
@@ -228,4 +238,124 @@ test("stored settings with both fields keep both", () => {
     mode: "auto",
     isIdleCompactOn: true,
   });
+});
+
+const CHECK: CheckRecord = {
+  waitMs: 1400,
+  estimateWaitMs: 800,
+  estimate: 5,
+  actualRequests: 8,
+};
+const TRACKING: Tracking = {
+  checks: [
+    CHECK,
+    {
+      waitMs: 2000,
+      estimateWaitMs: null,
+      estimate: null,
+      actualRequests: null,
+    },
+  ],
+  checkCount: 12,
+  checkDollars: 0.11,
+  compactionCount: 2,
+  compactionDollars: 3.1,
+  avoidedDollars: 5.2,
+  savingFromTokens: 400000,
+  savingCacheExpiresAt: 3601000,
+};
+
+test("a valid kept tracking comes back equal, also with no size to save from", () => {
+  expect(toTracking(TRACKING)).toEqual(TRACKING);
+  expect(toTracking({
+    ...TRACKING,
+    savingFromTokens: null,
+  })).toEqual({
+    ...TRACKING,
+    savingFromTokens: null,
+  });
+});
+
+test("a kept tracking that is not a record is the empty tracking", () => {
+  expect(toTracking(undefined)).toEqual(EMPTY_TRACKING);
+  expect(toTracking(null)).toEqual(EMPTY_TRACKING);
+  expect(toTracking([TRACKING])).toEqual(EMPTY_TRACKING);
+  expect(toTracking("tracking")).toEqual(EMPTY_TRACKING);
+});
+
+test("a kept tracking with one wrong figure is the empty tracking", () => {
+  const withField = (field: keyof Tracking, value: unknown) => ({
+    ...TRACKING,
+    [field]: value,
+  });
+
+  expect(toTracking(withField("checkDollars", -0.01))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("compactionDollars", Number.NaN))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("avoidedDollars", "5.20"))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("checkCount", "12"))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("checkCount", 1.5))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("compactionCount", -1))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("savingFromTokens", -1))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("savingFromTokens", undefined))).toEqual(EMPTY_TRACKING);
+  expect(toTracking(withField("checkCount", 0))).toEqual({
+    ...TRACKING,
+    checkCount: 0,
+  });
+});
+
+test("a kept cache expiry that is missing or wrong is read as none, and the rest of the tracking stays", () => {
+  const withExpiry = (savingCacheExpiresAt: unknown) => ({
+    ...TRACKING,
+    savingCacheExpiresAt,
+  });
+  const withNoExpiry = withExpiry(null);
+
+  expect(toTracking(withExpiry(undefined))).toEqual(withNoExpiry);
+  expect(toTracking(withExpiry("3601000"))).toEqual(withNoExpiry);
+  expect(toTracking(withExpiry(-1))).toEqual(withNoExpiry);
+  expect(toTracking(withNoExpiry)).toEqual(withNoExpiry);
+});
+
+test("a kept check with a wrong field is left out, and a list that is not a list is empty", () => {
+  const withCheckField = (field: keyof CheckRecord, value: unknown) => ({
+    ...TRACKING,
+    checks: [
+      CHECK,
+      {
+        ...CHECK,
+        [field]: value,
+      },
+    ],
+  });
+  const keptChecksOf = (kept: unknown) => toTracking(kept).checks;
+
+  expect(keptChecksOf(withCheckField("waitMs", -1))).toEqual([CHECK]);
+  expect(keptChecksOf(withCheckField("waitMs", "1400"))).toEqual([CHECK]);
+  expect(keptChecksOf(withCheckField("estimateWaitMs", -1))).toEqual([CHECK]);
+  expect(keptChecksOf(withCheckField("estimate", 0))).toEqual([CHECK]);
+  expect(keptChecksOf(withCheckField("estimate", 2.5))).toEqual([CHECK]);
+  expect(keptChecksOf(withCheckField("actualRequests", "8"))).toEqual([CHECK]);
+  expect(keptChecksOf(withCheckField("actualRequests", undefined))).toEqual([CHECK]);
+  expect(keptChecksOf({
+    ...TRACKING,
+    checks: [CHECK, "a check"],
+  })).toEqual([CHECK]);
+  expect(keptChecksOf({
+    ...TRACKING,
+    checks: { 0: CHECK },
+  })).toEqual([]);
+});
+
+test("a kept list of more than 50 checks keeps its last 50", () => {
+  const checks = Array.from({ length: CHECKS_KEPT + 3 }, (_, index) => ({
+    ...CHECK,
+    waitMs: index,
+  }));
+  const kept = toTracking({
+    ...TRACKING,
+    checks,
+  }).checks;
+
+  expect(kept).toHaveLength(CHECKS_KEPT);
+  expect(kept[0]?.waitMs).toBe(3);
 });

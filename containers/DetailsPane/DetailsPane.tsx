@@ -3,7 +3,7 @@ import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 import { ContextBar } from "../../components/ContextBar";
 import { PromptTable } from "../../components/PromptTable";
 import { SettingRow } from "../../components/SettingRow";
-import { DETAILS_PANE_TITLE } from "../../constants/view.constants";
+import { DETAILS_PANE_TITLE, TRACKING_LABEL_COLUMNS } from "../../constants/view.constants";
 import type { DetailsAction, DetailsView } from "../../types/view.types";
 import { levelColorsOf } from "../../utils/view.utils";
 
@@ -70,6 +70,26 @@ export const DetailsPane = ({ elements, surface, view, onAction }: DetailsPanePr
           </Box>
         )}
       <PromptTable elements={elements} prompts={view.prompts} />
+      {view.tracking.length === 0
+        ? null
+        : (
+          <Box flexDirection="column">
+            {view.tracking.map((row) => (
+              <Box columnGap={1}>
+                <Box width={TRACKING_LABEL_COLUMNS} flexShrink={0}>
+                  <Text dimColor>
+                    {row.label}
+                  </Text>
+                </Box>
+                <Box flexGrow={1} minWidth={0}>
+                  <Text>
+                    {row.text}
+                  </Text>
+                </Box>
+              </Box>
+            ))}
+          </Box>
+        )}
       <Box flexDirection="column">
         {view.settings.map((setting) => (
           <SettingRow

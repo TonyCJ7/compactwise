@@ -1,4 +1,4 @@
-import { AGE_IN_DAYS_FROM_MS, DAY_MS, HOUR_MS, MINUTE_MS } from "../constants/cache.constants";
+import { AGE_IN_DAYS_FROM_MS, DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from "../constants/cache.constants";
 import { PROMPT_PREVIEW_CHARACTERS, SMALLEST_SHOWN_DOLLARS } from "../constants/view.constants";
 
 const LEADING_EDITOR_BLOCKS = /^(?:\s*<(ide_selection|ide_opened_file)>[\s\S]*?<\/\1>)+/;
@@ -24,6 +24,20 @@ export const formatDollars = (dollars: number): string => {
   }
 
   return `$${dollars.toFixed(2)}`;
+};
+
+export const formatSignedDollars = (dollars: number): string => {
+  if (Math.abs(dollars) < SMALLEST_SHOWN_DOLLARS) {
+    return "$0.00";
+  }
+
+  return dollars < 0
+    ? `-${formatDollars(-dollars)}`
+    : formatDollars(dollars);
+};
+
+export const formatSeconds = (ms: number): string => {
+  return `${(ms / SECOND_MS).toFixed(1)} s`;
 };
 
 const wholeMinutesOf = (ms: number): number => {
@@ -58,6 +72,12 @@ export const formatRequests = (count: number): string => {
   return count === 1
     ? "1 request"
     : `${count} requests`;
+};
+
+export const formatCompactions = (count: number): string => {
+  return count === 1
+    ? "1 compaction"
+    : `${count} compactions`;
 };
 
 export const percentOf = (tokens: number, window: number): number => {

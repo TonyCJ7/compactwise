@@ -1,4 +1,4 @@
-import type { EngineInterface, SessionCompactResult } from "claude-code";
+import type { EngineInterface, SessionCompacted, SessionCompactResult } from "claude-code";
 
 import {
   ALREADY_COMPACTING_REASON,
@@ -16,12 +16,20 @@ import {
   clearCompacting,
   setAwaitingCompactedSize,
   setCarried,
+  setOwnCompactCacheExpiresAt,
 } from "../state/budget.state";
 import { readChatState, updateContext } from "../state/chat.state";
+import { changeTracking } from "../state/check.state";
 import { setPromptLog } from "../state/prompt.state";
 import type { MayBeUndefined } from "../types/common.types";
 import type { CompactKind, CompactOutcome, CompactStatus } from "../types/compact.types";
+import type { Snapshot } from "../types/snapshot.types";
 import type { MayBeNull } from "../types/state.types";
+import { summaryDollarsOf } from "./budget.utils";
+import { lifetimeOf } from "./cache.utils";
+import { findPrice, usageDollars } from "./price.utils";
+import { readSnapshot } from "./snapshot.utils";
+import { addCompaction, savingExpiryOf } from "./tracking.utils";
 
 const SENTENCE_END = ".";
 
@@ -34,6 +42,28 @@ export async function afterCompact($: EngineInterface, tokensAfter: MayBeUndefin
   if (tokensAfter !== undefined) {
     await updateContext($, { tokens: tokensAfter });
   }
+}
+
+const compactionDollarsOf = ({ usage }: SessionCompacted, sizeBefore: number, snapshot: Snapshot): number => {
+  const price = findPrice(snapshot.model, sizeBefore, snapshot.options.extraPrices.prices);
+
+  if (price === undefined) {
+    return 0;
+  }
+
+  return usage === undefined
+    ? summaryDollarsOf(sizeBefore, price)
+    : usageDollars(usage, price, lifetimeOf(snapshot.cache));
+};
+
+// Runs before `afterCompact`, which writes the size after over the size before that this reads.
+export async function trackOwnCompact($: EngineInterface, result: SessionCompacted): Promise<void> {
+  const snapshot = await readSnapshot($);
+  const sizeBefore = result.tokensBefore ?? snapshot.context.tokens;
+  const dollars = compactionDollarsOf(result, sizeBefore, snapshot);
+  const cacheExpiresAt = snapshot.ownCompactCacheExpiresAt;
+
+  await changeTracking($, (tracking) => addCompaction(tracking, dollars, sizeBefore, cacheExpiresAt));
 }
 
 const errorTextOf = (error: unknown): MayBeUndefined<string> => {
@@ -100,6 +130,7 @@ export async function runCompact($: EngineInterface, instructions: string): Prom
     return endedOutcome(COMPACT_STATUSES.SKIPPED, result.skip);
   }
 
+  await trackOwnCompact($, result);
   await afterCompact($, result.tokensAfter);
 
   return {
@@ -127,6 +158,10 @@ export async function runModCompact(
   }
 
   try {
+    const { cache } = await readChatState($);
+
+    await setOwnCompactCacheExpiresAt($, savingExpiryOf(kind, cache, await $.clock.now()));
+
     return await runCompact($, instructionsFor(kind, nextPrompt));
   } finally {
     await clearCompacting($);

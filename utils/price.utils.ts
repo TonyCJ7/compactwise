@@ -84,6 +84,10 @@ export const findPrice = (
   return table[id];
 };
 
+export const promptTokensOf = (usage: ModelUsage): number => {
+  return usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens;
+};
+
 export const readDollars = (tokens: number, price: ModelPrice): number => {
   return (tokens * price.cacheRead) / TOKENS_PER_MILLION;
 };

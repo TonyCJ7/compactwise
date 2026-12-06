@@ -123,6 +123,14 @@ export const DETAILS_ROW_LABELS = {
   BUDGET: "Budget",
 } as const;
 
+export const TRACKING_ROW_LABELS = {
+  SAVED: "Saved by compacting",
+  CHECKS: "Checks",
+  ESTIMATE: "",
+} as const;
+
+export const TRACKING_LABEL_COLUMNS = 21;
+
 export const CACHE_DOT = "●";
 
 export const PROMPTS_HEADING = "Prompts since the last compact";

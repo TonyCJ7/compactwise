@@ -59,6 +59,24 @@ export type ModSettings = {
   isIdleCompactOn: boolean;
 };
 
+export type CheckRecord = {
+  waitMs: number;
+  estimateWaitMs: MayBeNull<number>;
+  estimate: MayBeNull<number>;
+  actualRequests: MayBeNull<number>;
+};
+
+export type Tracking = {
+  checks: CheckRecord[];
+  checkCount: number;
+  checkDollars: number;
+  compactionCount: number;
+  compactionDollars: number;
+  avoidedDollars: number;
+  savingFromTokens: MayBeNull<number>;
+  savingCacheExpiresAt: MayBeNull<number>;
+};
+
 declare module "claude-code" {
   interface PluginState {
     compactwise: {
@@ -73,6 +91,7 @@ declare module "claude-code" {
       isAwaitingCompactedSize: boolean;
       carriedDollars: number;
       isCompacting: boolean;
+      ownCompactCacheExpiresAt: MayBeNull<number>;
       isPrecomputedSinceRequest: boolean;
       recentCompactedSizes: number[];
       promptLog: PromptRecord[];
@@ -83,6 +102,7 @@ declare module "claude-code" {
       isQuestionShown: boolean;
       checkStatus: CheckStatus;
       heldPrompts: string[];
+      tracking: Tracking;
     };
   }
 }

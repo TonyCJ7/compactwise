@@ -1,4 +1,5 @@
 import { RECENT_KEPT } from "../constants/budget.constants";
+import { CHECKS_KEPT, EMPTY_TRACKING } from "../constants/check.constants";
 import { CACHE_LIFETIMES_NAMES } from "../constants/price.constants";
 import { AUTO_COMPACT_MODES_NAMES, DEFAULT_SETTINGS } from "../constants/store.constants";
 import type { MayBeUndefined, UnknownRecord } from "../types/common.types";
@@ -6,10 +7,12 @@ import type {
   AutoCompactMode,
   CacheLifetime,
   CacheReading,
+  CheckRecord,
   CompactedSizes,
   MayBeNull,
   ModSettings,
   PromptRecord,
+  Tracking,
 } from "../types/state.types";
 
 export const isRecord = (value: unknown): value is UnknownRecord => {
@@ -22,6 +25,18 @@ export const isRequestCount = (value: unknown): value is number => {
 
 const isZeroOrMore = (value: unknown): value is number => {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
+};
+
+const isWholeCount = (value: unknown): value is number => {
+  return isZeroOrMore(value) && Number.isInteger(value);
+};
+
+const isNullOrZeroOrMore = (value: unknown): value is MayBeNull<number> => {
+  return value === null || isZeroOrMore(value);
+};
+
+const isNullOrRequestCount = (value: unknown): value is MayBeNull<number> => {
+  return value === null || isRequestCount(value);
 };
 
 const isCacheLifetime = (value: unknown): value is CacheLifetime => {
@@ -111,5 +126,64 @@ export const toSettings = (stored: unknown): ModSettings => {
       ? stored.mode
       : null,
     isIdleCompactOn: stored.isIdleCompactOn === true,
+  };
+};
+
+const toCheck = (kept: unknown): MayBeUndefined<CheckRecord> => {
+  if (!isRecord(kept) || !isZeroOrMore(kept.waitMs)) {
+    return undefined;
+  }
+
+  const { estimateWaitMs, estimate, actualRequests } = kept;
+
+  if (!isNullOrZeroOrMore(estimateWaitMs) || !isNullOrRequestCount(estimate) || !isNullOrRequestCount(actualRequests)) {
+    return undefined;
+  }
+
+  return {
+    waitMs: kept.waitMs,
+    estimateWaitMs,
+    estimate,
+    actualRequests,
+  };
+};
+
+const toChecks = (kept: unknown): CheckRecord[] => {
+  if (!Array.isArray(kept)) {
+    return [];
+  }
+
+  return kept
+    .map(toCheck)
+    .filter((check): check is CheckRecord => check !== undefined)
+    .slice(-CHECKS_KEPT);
+};
+
+export const toTracking = (kept: unknown): Tracking => {
+  if (!isRecord(kept) || !isWholeCount(kept.checkCount) || !isWholeCount(kept.compactionCount)) {
+    return EMPTY_TRACKING;
+  }
+
+  const { checkDollars, compactionDollars, avoidedDollars, savingFromTokens } = kept;
+
+  if (!isZeroOrMore(checkDollars) || !isZeroOrMore(compactionDollars) || !isZeroOrMore(avoidedDollars)) {
+    return EMPTY_TRACKING;
+  }
+
+  if (!isNullOrZeroOrMore(savingFromTokens)) {
+    return EMPTY_TRACKING;
+  }
+
+  return {
+    checks: toChecks(kept.checks),
+    checkCount: kept.checkCount,
+    checkDollars,
+    compactionCount: kept.compactionCount,
+    compactionDollars,
+    avoidedDollars,
+    savingFromTokens,
+    savingCacheExpiresAt: isZeroOrMore(kept.savingCacheExpiresAt)
+      ? kept.savingCacheExpiresAt
+      : null,
   };
 };

@@ -8,6 +8,7 @@ import type {
   DETAILS_ROW_LABELS,
   LEVELS,
   MODE_ACTIONS,
+  TRACKING_ROW_LABELS,
 } from "../constants/view.constants";
 
 export type Level = MapToUnion<typeof LEVELS>;
@@ -56,6 +57,13 @@ export type DetailsRow = {
   share?: number;
 };
 
+export type TrackingRowLabel = MapToUnion<typeof TRACKING_ROW_LABELS>;
+
+export type TrackingRow = {
+  label: TrackingRowLabel;
+  text: string;
+};
+
 export type PromptRow = {
   serial: string;
   text: string;
@@ -81,6 +89,7 @@ export type DetailsView = {
   heading: string;
   rows: DetailsRow[];
   prompts: PromptRow[];
+  tracking: TrackingRow[];
   settings: SettingView[];
 };
 

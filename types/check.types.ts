@@ -1,5 +1,7 @@
+import type { ModelCompleteResult } from "claude-code";
+
 import type { MapToUnion } from "./common.types";
-import type { MayBeNull, PromptRecord } from "./state.types";
+import type { MayBeNull, PromptRecord, Tracking } from "./state.types";
 import type { CHECK_DECISIONS } from "../constants/check.constants";
 
 export type Digest = {
@@ -39,3 +41,10 @@ export type CheckDecisionInput = {
 };
 
 export type CheckRelease = () => void;
+
+export type SettledCall = {
+  result: MayBeNull<ModelCompleteResult>;
+  settledAt: number;
+};
+
+export type TrackingChange = (tracking: Tracking) => Tracking;

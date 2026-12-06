@@ -9,6 +9,7 @@ const compactedSizes = atom({ plugin: "compactwise", key: "compactedSizes" } as 
 const isAwaitingCompactedSize = atom({ plugin: "compactwise", key: "isAwaitingCompactedSize" } as const, false);
 const carriedDollars = atom({ plugin: "compactwise", key: "carriedDollars" } as const, 0);
 const isCompacting = atom({ plugin: "compactwise", key: "isCompacting" } as const, false);
+const ownCompactCacheExpiresAt = atom({ plugin: "compactwise", key: "ownCompactCacheExpiresAt" } as const, null);
 const isPrecomputedSinceRequest = atom({ plugin: "compactwise", key: "isPrecomputedSinceRequest" } as const, false);
 const recentCompactedSizes = atom({ plugin: "compactwise", key: "recentCompactedSizes" } as const, []);
 
@@ -18,6 +19,7 @@ export async function readBudgetState($: EngineInterface): Promise<BudgetState> 
     isAwaitingCompactedSize: (await read($, isAwaitingCompactedSize)) === true,
     carriedDollars: toKeptDollars(await read($, carriedDollars)),
     isCompacting: await read($, isCompacting),
+    ownCompactCacheExpiresAt: await read($, ownCompactCacheExpiresAt),
     isPrecomputedSinceRequest: await read($, isPrecomputedSinceRequest),
     recentCompactedSizes: await read($, recentCompactedSizes),
   };
@@ -54,6 +56,10 @@ export async function claimCompacting($: EngineInterface): Promise<boolean> {
 
 export async function clearCompacting($: EngineInterface): Promise<void> {
   await update($, isCompacting, () => false);
+}
+
+export async function setOwnCompactCacheExpiresAt($: EngineInterface, value: MayBeNull<number>): Promise<void> {
+  await update($, ownCompactCacheExpiresAt, () => value);
 }
 
 export async function setPrecomputedSinceRequest($: EngineInterface, isPrecomputed: boolean): Promise<void> {

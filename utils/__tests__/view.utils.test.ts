@@ -2,7 +2,7 @@ import { expect, test } from "claude-code/testing";
 
 import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
-import { CHECK_STATUSES } from "../../constants/check.constants";
+import { CHECK_STATUSES, EMPTY_TRACKING } from "../../constants/check.constants";
 import { AUTO_COMPACT_MODES } from "../../constants/store.constants";
 import {
   BAND_ACTIONS,
@@ -18,8 +18,10 @@ import type {
   AutoCompactReading,
   CacheLifetime,
   CacheReading,
+  CheckRecord,
   ContextReading,
   MayBeNull,
+  Tracking,
 } from "../../types/state.types";
 import { snapshotAt } from "../snapshot.test.utils";
 import { readBandView, readDetailsView } from "../view.utils";
@@ -779,4 +781,118 @@ test("while the mod compacts before a prompt \"Compact now\" is hidden and nothi
 
   expect(view?.question).toBeNull();
   expect(view?.buttons).toEqual([]);
+});
+
+const TRACKED_CHECK: CheckRecord = {
+  waitMs: 1400,
+  estimateWaitMs: 800,
+  estimate: 5,
+  actualRequests: 8,
+};
+const TRACKED: Tracking = {
+  checks: [TRACKED_CHECK],
+  checkCount: 12,
+  checkDollars: 0.11,
+  compactionCount: 2,
+  compactionDollars: 1.68,
+  avoidedDollars: 3.89,
+  savingFromTokens: 100000,
+  savingCacheExpiresAt: null,
+};
+
+const trackingRowsAt = (tracking: Tracking) => readDetailsView(chatAt(LARGE_CONTEXT, { tracking })).tracking;
+
+test("the details view gives what compacting saved, the checks and the estimate's error", () => {
+  expect(trackingRowsAt(TRACKED)).toEqual([
+    {
+      label: "Saved by compacting",
+      text: "$2.10 this chat · 2 compactions",
+    },
+    {
+      label: "Checks",
+      text: "12 · typical wait 1.4 s · $0.11",
+    },
+    {
+      label: "",
+      text: "estimate off by 3 requests on average",
+    },
+  ]);
+});
+
+test("an empty tracking gives no tracking row, also while the window is unknown", () => {
+  expect(trackingRowsAt(EMPTY_TRACKING)).toEqual([]);
+  expect(readDetailsView(chatAt(LARGE_CONTEXT, {
+    context: {
+      tokens: LARGE_CONTEXT,
+      window: 0,
+      isEstimated: false,
+      autoCompact: null,
+    },
+    tracking: TRACKED,
+  })).tracking).toHaveLength(3);
+});
+
+test("a net saved below zero reads with a minus sign, and one compaction is singular", () => {
+  const [saved] = trackingRowsAt({
+    ...EMPTY_TRACKING,
+    compactionCount: 1,
+    compactionDollars: 1.68,
+    avoidedDollars: 0.6,
+  });
+
+  expect(saved).toEqual({
+    label: "Saved by compacting",
+    text: "-$1.08 this chat · 1 compaction",
+  });
+});
+
+test("checks with no compaction give the Checks row only, and no estimate row without both figures", () => {
+  expect(trackingRowsAt({
+    ...EMPTY_TRACKING,
+    checks: [
+      {
+        ...TRACKED_CHECK,
+        actualRequests: null,
+      },
+    ],
+    checkCount: 1,
+    checkDollars: 0.02,
+  })).toEqual([
+    {
+      label: "Checks",
+      text: "1 · typical wait 1.4 s · $0.02",
+    },
+  ]);
+});
+
+test("a compaction with no check gives the saved row only", () => {
+  expect(trackingRowsAt({
+    ...EMPTY_TRACKING,
+    compactionCount: 1,
+    compactionDollars: 0.5,
+    avoidedDollars: 0.62,
+  }).map((row) => row.label)).toEqual(["Saved by compacting"]);
+});
+
+test("a check count with no kept check leaves the typical wait out, and an error of 1 is one request", () => {
+  expect(trackingRowsAt({
+    ...EMPTY_TRACKING,
+    checkCount: 3,
+    checkDollars: 0.05,
+  })).toEqual([
+    {
+      label: "Checks",
+      text: "3 · $0.05",
+    },
+  ]);
+  expect(trackingRowsAt({
+    ...EMPTY_TRACKING,
+    checks: [
+      {
+        ...TRACKED_CHECK,
+        actualRequests: 6,
+      },
+    ],
+    checkCount: 1,
+  }).at(-1)?.text).toBe("estimate off by 1 request on average");
 });

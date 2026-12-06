@@ -28,6 +28,7 @@ import {
   SEND_AS_IS_LABEL,
   SURFACES,
   TERMINAL_LEVEL_COLORS,
+  TRACKING_ROW_LABELS,
   UNCHECKED_MARK,
 } from "../constants/view.constants";
 import type { Budget } from "../types/budget.types";
@@ -40,6 +41,7 @@ import type {
   ModelPrice,
   ModSettings,
   PromptRecord,
+  Tracking,
 } from "../types/state.types";
 import type {
   BandButton,
@@ -52,18 +54,23 @@ import type {
   Note,
   PromptRow,
   SettingView,
+  TrackingRow,
 } from "../types/view.types";
 import { isNearAutoCompact, isNearlyFull, largePromptSize, levelFor, readBudget } from "./budget.utils";
 import { cacheNotice, isNearExpiry, timeLeftMs } from "./cache.utils";
 import {
+  formatCompactions,
   formatDollars,
   formatMinutes,
   formatRequests,
+  formatSeconds,
   formatShortMinutes,
+  formatSignedDollars,
   formatTokens,
   percentOf,
 } from "./format.utils";
 import { findPrice, readDollars, writeDollars } from "./price.utils";
+import { estimateError, netSavedDollars, typicalWaitMs } from "./tracking.utils";
 
 const RAISE_WINDOW_TEXT = " Raise the auto-compact window to go on.";
 const MODEL_VENDOR_PREFIX = /^claude-/;
@@ -410,6 +417,53 @@ const promptRowsOf = (promptLog: PromptRecord[]): PromptRow[] => {
   return rows.reverse();
 };
 
+const checksTextOf = ({ checks, checkCount, checkDollars }: Tracking): string => {
+  const typicalWait = typicalWaitMs(checks);
+  const parts = [String(checkCount)];
+
+  if (typicalWait !== null) {
+    parts.push(`typical wait ${formatSeconds(typicalWait)}`);
+  }
+
+  parts.push(formatDollars(checkDollars));
+
+  return parts.join(" · ");
+};
+
+const savedTextOf = (tracking: Tracking): string => {
+  const net = formatSignedDollars(netSavedDollars(tracking));
+
+  return `${net} this chat · ${formatCompactions(tracking.compactionCount)}`;
+};
+
+const trackingRowsOf = (tracking: Tracking): TrackingRow[] => {
+  const rows: TrackingRow[] = [];
+  const error = estimateError(tracking.checks);
+
+  if (tracking.compactionCount > 0) {
+    rows.push({
+      label: TRACKING_ROW_LABELS.SAVED,
+      text: savedTextOf(tracking),
+    });
+  }
+
+  if (tracking.checkCount > 0) {
+    rows.push({
+      label: TRACKING_ROW_LABELS.CHECKS,
+      text: checksTextOf(tracking),
+    });
+  }
+
+  if (error !== null) {
+    rows.push({
+      label: TRACKING_ROW_LABELS.ESTIMATE,
+      text: `estimate off by ${formatRequests(error)} on average`,
+    });
+  }
+
+  return rows;
+};
+
 const modeSettingOf = ({ mode }: ModSettings): SettingView => {
   return {
     label: MODE_SETTING_LABEL,
@@ -442,6 +496,7 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
   const band = readBandView(snapshot, snapshot.isTurnRunning);
   const heading = headingOf(snapshot);
   const prompts = promptRowsOf(snapshot.promptLog);
+  const tracking = trackingRowsOf(snapshot.tracking);
   const settings = [modeSettingOf(snapshot.settings), idleSettingOf(snapshot.settings)];
 
   if (band === null) {
@@ -449,6 +504,7 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
       heading,
       rows: [],
       prompts,
+      tracking,
       settings,
     };
   }
@@ -472,6 +528,7 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
     heading,
     rows: rows.filter((row) => row !== null),
     prompts,
+    tracking,
     settings,
   };
 };

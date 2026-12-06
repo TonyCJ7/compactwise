@@ -3,12 +3,12 @@ import type { Engine } from "claude-code/testing";
 
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY, SETTINGS_KEY } from "../../constants/store.constants";
-import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
+import { FAKE_SESSION, SUMMARY, fakeChat, keptTrackingOf, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
 import { modeTextsOf, mountDetails } from "../../utils/details.test.utils";
 import { toCompactedSizes, toKeptDollars, toPrompts } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
 import type { FakeChat } from "../../types/chat.test.types";
-import type { PromptRecord } from "../../types/state.types";
+import type { CheckRecord, PromptRecord, Tracking } from "../../types/state.types";
 
 const MODEL = "claude-fable-5-2";
 const LARGE_CONTEXT = 400000;
@@ -661,4 +661,182 @@ test("settings changed in another chat are read again when a prompt finishes", a
     mode: null,
     isIdleCompactOn: true,
   });
+});
+
+const OPEN_CHECK: CheckRecord = {
+  waitMs: 1400,
+  estimateWaitMs: 800,
+  estimate: 5,
+  actualRequests: null,
+};
+const SAVING_TRACKING: Tracking = {
+  checks: [],
+  checkCount: 0,
+  checkDollars: 0,
+  compactionCount: 1,
+  compactionDollars: 1.68,
+  avoidedDollars: 0.6,
+  savingFromTokens: LARGE_CONTEXT,
+  savingCacheExpiresAt: null,
+};
+
+test("the mod's compaction through the hook is counted once, priced from the engine's usage", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    compactTokensAfter: 100000,
+    compactUsage: {
+      input_tokens: 0,
+      output_tokens: 5000,
+      cache_read_input_tokens: LARGE_CONTEXT,
+      cache_creation_input_tokens: 0,
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+  chat.keptBefore.isCompacting = true;
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+
+  expect(keptTrackingOf(chat).compactionCount).toBe(1);
+  expectDollars(keptTrackingOf(chat).compactionDollars, READ_AT_LARGE_CONTEXT + 0.2);
+  expect(keptTrackingOf(chat).savingFromTokens).toBe(LARGE_CONTEXT);
+  expect(chat.kept.tracking?.hasLasts).toBe(true);
+  expect(chat.kept.promptLog).toEqual({ value: [], hasLasts: true });
+});
+
+test("the mod's compaction on a model with no price is counted at 0 dollars", async ($, on) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    model: "made-up-model-1",
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+  chat.keptBefore.isCompacting = true;
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+
+  expect(keptTrackingOf(chat).compactionCount).toBe(1);
+  expect(keptTrackingOf(chat).compactionDollars).toBe(0);
+});
+
+test("a compaction that is not the mod's stops the counting, and a precompute does not", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  chat.keptBefore.tracking = SAVING_TRACKING;
+  fakeChat(on, chat);
+  await startSession($);
+  await $.session.compact({ trigger: "precompute", messages: SUMMARY });
+
+  expect(chat.kept.tracking).toBeUndefined();
+
+  await $.session.compact({ trigger: "auto", messages: SUMMARY });
+
+  expect(keptTrackingOf(chat)).toEqual({
+    ...SAVING_TRACKING,
+    savingFromTokens: null,
+  });
+  expect(chat.kept.tracking?.hasLasts).toBe(true);
+
+  chat.tokens = 100000;
+  chat.writtenTokens = 75000;
+  await sendPrompt($, "after", "Carry on");
+
+  expect(keptTrackingOf(chat)).toEqual({
+    ...SAVING_TRACKING,
+    savingFromTokens: null,
+  });
+});
+
+test("a request while saving adds the read it avoided, never below zero", async ($, on) => {
+  const chat = measuredLargeChat();
+
+  chat.keptBefore.tracking = SAVING_TRACKING;
+  chat.tokens = 100000;
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+
+  expectDollars(keptTrackingOf(chat).avoidedDollars, 0.6 + 0.06);
+  expect(chat.kept.tracking?.hasLasts).toBe(true);
+
+  chat.tokens = 500000;
+  await sendPrompt($, "two", "Now update the README");
+
+  expectDollars(keptTrackingOf(chat).avoidedDollars, 0.6 + 0.06);
+  expectDollars(keptTrackingOf(chat).compactionDollars, 1.68);
+});
+
+test("the read avoided is priced at each size's own price", async ($, on) => {
+  const chat: FakeChat = {
+    ...measuredLargeChat(),
+    model: "claude-haiku-5-5",
+    tokens: 50000,
+  };
+
+  chat.keptBefore.tracking = SAVING_TRACKING;
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+
+  expectDollars(keptTrackingOf(chat).avoidedDollars, 0.6 + (LARGE_CONTEXT * 0.05 - 50000 * 0.01) / 1000000);
+});
+
+test("the rewrite a cold return spared is priced at the size before's own price and the cache's lifetime", async (
+  $,
+  on,
+) => {
+  const chat: FakeChat = {
+    ...largeChat(),
+    model: "claude-haiku-5-5",
+    tokens: 50000,
+    promptCache: {
+      isWarm: false,
+      expiresAt: FAKE_SESSION.now,
+      ttl: CACHE_LIFETIMES.FIVE_MINUTES,
+    },
+    keptBefore: {
+      isAwaitingCompactedSize: true,
+      tracking: {
+        ...SAVING_TRACKING,
+        savingCacheExpiresAt: FAKE_SESSION.now,
+      },
+    },
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "back", "Carry on");
+
+  expectDollars(keptTrackingOf(chat).avoidedDollars, 0.6 + (LARGE_CONTEXT * 0.5 * 1.25) / 1000000);
+});
+
+test("a typed prompt's turn fills the open check with its requests, and an agent's turn does not", async ($, on) => {
+  const chat = largeChat();
+
+  chat.keptBefore.tracking = {
+    ...SAVING_TRACKING,
+    checks: [OPEN_CHECK],
+    checkCount: 1,
+    savingFromTokens: null,
+  };
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "notice", "<task-notification>The build in the background finished.</task-notification>", 2);
+
+  expect(chat.kept.tracking).toBeUndefined();
+
+  await sendPrompt($, "typed", "Rename the parser's entry point", 3);
+
+  expect(keptTrackingOf(chat).checks).toEqual([
+    {
+      ...OPEN_CHECK,
+      actualRequests: 3,
+    },
+  ]);
+  expect(chat.kept.tracking?.hasLasts).toBe(true);
+
+  await sendPrompt($, "next", "Now update the README", 4);
+
+  expect(keptTrackingOf(chat).checks[0]?.actualRequests).toBe(3);
 });

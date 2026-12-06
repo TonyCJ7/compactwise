@@ -3,6 +3,8 @@ import { mock } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
 import type { FakeChat } from "../types/chat.test.types";
+import type { Tracking } from "../types/state.types";
+import { toTracking } from "./kept.utils";
 
 export const FAKE_SESSION = {
   now: 1000,
@@ -82,7 +84,12 @@ export const fakeChat = (on: On, chat: FakeChat): void => {
         return { skip: "made-up reason" };
       }
 
-      return { messages: SUMMARY };
+      return {
+        messages: SUMMARY,
+        tokensBefore: chat.compactTokensBefore,
+        tokensAfter: chat.compactTokensAfter,
+        usage: chat.compactUsage,
+      };
     });
   }
 
@@ -187,4 +194,12 @@ export const recordToasts = (on: On): string[] => {
   });
 
   return toasts;
+};
+
+export const startSession = async ($: Engine): Promise<void> => {
+  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+};
+
+export const keptTrackingOf = (chat: FakeChat): Tracking => {
+  return toTracking(chat.kept.tracking?.value);
 };

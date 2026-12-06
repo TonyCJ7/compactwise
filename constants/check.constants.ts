@@ -1,5 +1,5 @@
 import { AGENT_TURN_PREFIXES } from "./prompt.constants";
-import type { CheckStatus } from "../types/state.types";
+import type { CheckStatus, Tracking } from "../types/state.types";
 
 export const CHECK_STATUSES = {
   IDLE: "idle",
@@ -14,6 +14,23 @@ export const CHECK_DECISIONS = {
 } as const;
 
 export const COMPACT_DEFER_MS = 50;
+
+export const EMPTY_TRACKING: Tracking = {
+  checks: [],
+  checkCount: 0,
+  checkDollars: 0,
+  compactionCount: 0,
+  compactionDollars: 0,
+  avoidedDollars: 0,
+  savingFromTokens: null,
+  savingCacheExpiresAt: null,
+};
+
+export const CHECKS_KEPT = 50;
+
+export const SLOW_ESTIMATE_MIN_CHECKS = 5;
+
+export const SLOW_ESTIMATE_RETRY_AFTER = 5;
 
 export const DROP_REASONS = {
   COMPACTING: "Compactwise is compacting first. Your prompt is sent right after.",

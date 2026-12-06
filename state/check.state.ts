@@ -1,17 +1,21 @@
 import { atom, read, update } from "claude-code";
 import type { EngineInterface } from "claude-code";
 
-import { CHECK_STATUSES } from "../constants/check.constants";
+import { CHECK_STATUSES, EMPTY_TRACKING } from "../constants/check.constants";
+import type { TrackingChange } from "../types/check.types";
 import type { CheckState } from "../types/snapshot.types";
 import type { CheckStatus } from "../types/state.types";
+import { toTracking } from "../utils/kept.utils";
 
 const checkStatus = atom({ plugin: "compactwise", key: "checkStatus" } as const, CHECK_STATUSES.IDLE);
 const heldPrompts = atom({ plugin: "compactwise", key: "heldPrompts" } as const, []);
+const tracking = atom({ plugin: "compactwise", key: "tracking" } as const, EMPTY_TRACKING);
 
 export async function readCheckState($: EngineInterface): Promise<CheckState> {
   return {
     checkStatus: await read($, checkStatus),
     heldPrompts: await read($, heldPrompts),
+    tracking: toTracking(await read($, tracking)),
   };
 }
 
@@ -49,4 +53,8 @@ export async function takeHeldPrompts($: EngineInterface): Promise<string[]> {
   });
 
   return taken;
+}
+
+export async function changeTracking($: EngineInterface, change: TrackingChange): Promise<void> {
+  await update($, tracking, (kept) => change(toTracking(kept)), { lasts: "transcript" });
 }
