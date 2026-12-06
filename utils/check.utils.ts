@@ -1,0 +1,171 @@
+import type { EngineInterface, ModelCompleteRequest, ModelCompleteResult, PromptSubmitInput } from "claude-code";
+
+import { CHECK_DECISIONS, CONFIDENCE_BAR, HABIT_EXAMPLES_KEPT } from "../constants/check.constants";
+import type { BreakVerdict, CheckDecision, CheckDecisionInput, Habits } from "../types/check.types";
+import type { UnknownRecord } from "../types/common.types";
+import type { Snapshot } from "../types/snapshot.types";
+import type { MayBeNull } from "../types/state.types";
+import { largePromptSize, readBudget } from "./budget.utils";
+import { breakRequest, buildDigest, estimateRequest } from "./digest.utils";
+import { typedTextOf } from "./format.utils";
+import { isRecord, isRequestCount } from "./kept.utils";
+import { isAgentTurn } from "./prompt.utils";
+
+const MENTION_AT_WORD_START = /(^|\s)@\S/;
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+
+const averageOf = (counts: number[]): MayBeNull<number> => {
+  if (counts.length === 0) {
+    return null;
+  }
+
+  const mean = counts.reduce((sum, count) => sum + count, 0) / counts.length;
+
+  return Math.round(mean * 10) / 10;
+};
+
+export const habitsOf = ({ recentRequestCounts, promptLog }: Snapshot): Habits => {
+  return {
+    averageRequests: averageOf(recentRequestCounts),
+    largePromptSize: largePromptSize(recentRequestCounts),
+    examples: promptLog
+      .filter(({ text }) => text !== "" && !isAgentTurn(text))
+      .slice(-HABIT_EXAMPLES_KEPT),
+  };
+};
+
+export const isTypedByPerson = (e: PromptSubmitInput): boolean => {
+  const text = typedTextOf(e.text);
+
+  return e.origin.kind === "composer"
+    && e.command === undefined
+    && e.isMeta !== true
+    && (e.attachments ?? []).length === 0
+    && text !== ""
+    && !MENTION_AT_WORD_START.test(text);
+};
+
+const isChatFree = ({ isTurnRunning, isCompacting }: Snapshot): boolean => {
+  return !isTurnRunning && !isCompacting;
+};
+
+export const shouldCheck = (snapshot: Snapshot, e: PromptSubmitInput): boolean => {
+  if (!isTypedByPerson(e) || e.turnId !== undefined || !isChatFree(snapshot)) {
+    return false;
+  }
+
+  const requestsLeft = readBudget(snapshot)?.requestsLeft ?? null;
+
+  return requestsLeft !== null && requestsLeft <= largePromptSize(snapshot.recentRequestCounts);
+};
+
+const jsonObjectOf = (text: string): MayBeNull<UnknownRecord> => {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+
+  if (start === -1 || end < start) {
+    return null;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(text.slice(start, end + 1));
+
+    return isRecord(parsed)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+const numberOf = (value: unknown): MayBeNull<number> => {
+  if (typeof value === "number") {
+    return value;
+  }
+
+  if (typeof value === "string" && PLAIN_NUMBER.test(value.trim())) {
+    return Number(value);
+  }
+
+  return null;
+};
+
+export const parseEstimate = (text: string): MayBeNull<number> => {
+  const requests = numberOf(jsonObjectOf(text)?.requests);
+
+  return isRequestCount(requests)
+    ? requests
+    : null;
+};
+
+export const parseBreak = (text: string): MayBeNull<BreakVerdict> => {
+  const reply = jsonObjectOf(text);
+  const confidence = numberOf(reply?.confidence);
+
+  if (typeof reply?.break !== "boolean" || confidence === null || confidence < 0 || confidence > 1) {
+    return null;
+  }
+
+  return {
+    isBreak: reply.break,
+    confidence,
+  };
+};
+
+export const isCoveredByBudget = (estimate: MayBeNull<number>, requestsLeft: number): boolean => {
+  return estimate !== null && estimate < requestsLeft;
+};
+
+export const decideAfterCheck = ({ requestsLeft, estimate, verdict }: CheckDecisionInput): CheckDecision => {
+  if (isCoveredByBudget(estimate, requestsLeft)) {
+    return CHECK_DECISIONS.SEND;
+  }
+
+  if (verdict !== null && verdict.isBreak && verdict.confidence >= CONFIDENCE_BAR) {
+    return CHECK_DECISIONS.COMPACT;
+  }
+
+  return CHECK_DECISIONS.SEND;
+};
+
+async function completeOrNull(
+  $: EngineInterface,
+  request: ModelCompleteRequest,
+  signal: AbortSignal,
+): Promise<MayBeNull<ModelCompleteResult>> {
+  try {
+    return await $.model.complete(request, { signal });
+  } catch {
+    return null;
+  }
+}
+
+const replyTextOf = (result: MayBeNull<ModelCompleteResult>): string => {
+  return result !== null && result.isAnswered
+    ? result.text
+    : "";
+};
+
+export async function runCheck(
+  $: EngineInterface,
+  snapshot: Snapshot,
+  newPrompt: string,
+  signal: AbortSignal,
+): Promise<CheckDecision> {
+  const requestsLeft = readBudget(snapshot)?.requestsLeft ?? 0;
+  const digest = buildDigest(await $.session.messages(), newPrompt);
+  const breakCall = completeOrNull($, breakRequest(digest), signal);
+  const estimateCall = requestsLeft > 0
+    ? completeOrNull($, estimateRequest(digest, habitsOf(snapshot)), signal)
+    : null;
+  const estimate = parseEstimate(replyTextOf(await estimateCall));
+  const verdict = isCoveredByBudget(estimate, requestsLeft)
+    ? null
+    : parseBreak(replyTextOf(await breakCall));
+
+  return decideAfterCheck({
+    requestsLeft,
+    estimate,
+    verdict,
+  });
+}

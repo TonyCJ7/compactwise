@@ -91,6 +91,8 @@ export const AUTO_COMPACT_NOTICE = "When your budget for this chat is used up, C
 export const BAND_ACTIONS = {
   DETAILS: "details",
   COMPACT_NOW: "compactNow",
+  COMPACT_THEN_SEND: "compactThenSend",
+  SEND_AS_IS: "sendAsIs",
   ...MODE_ACTIONS,
 } as const;
 
@@ -99,6 +101,16 @@ export const DETAILS_LABEL = "▸ Details";
 export const COMPACT_NOW_LABEL = "Compact now";
 
 export const COMPACTING_TEXT = "Compacting…";
+
+export const COMPACT_THEN_SEND_LABEL = "Compact, then send";
+
+export const SEND_AS_IS_LABEL = "Send as it is";
+
+export const CHECKING_TEXT = "Checking whether to compact first…";
+
+export const ASKING_TEXT = "This looks like new work. Compact first?";
+
+export const PROMPT_SENT_AS_IS_TEXT = "Your prompt was sent as it is.";
 
 export const DETAILS_PANE_ID = "compactwise-details";
 

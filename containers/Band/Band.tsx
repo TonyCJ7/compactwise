@@ -88,16 +88,20 @@ export const Band = ({ elements, surface, view, onAction }: BandProps): RenderEl
           <Text size="caption" color={colors[LEVELS.NOTE]}>
             {view.question.text}
           </Text>,
-          <Box flexWrap="wrap" columnGap={1} rowGap={rowGap}>
-            {view.question.buttons.map((button) => (
-              <ActionButton
-                elements={elements}
-                surface={surface}
-                label={button.label}
-                onPress={() => onAction(button.action)}
-              />
-            ))}
-          </Box>,
+          view.question.buttons.length === 0
+            ? null
+            : (
+              <Box flexWrap="wrap" columnGap={1} rowGap={rowGap}>
+                {view.question.buttons.map((button) => (
+                  <ActionButton
+                    elements={elements}
+                    surface={surface}
+                    label={button.label}
+                    onPress={() => onAction(button.action)}
+                  />
+                ))}
+              </Box>
+            ),
         ]}
     </Box>
   );

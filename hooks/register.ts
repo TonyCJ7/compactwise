@@ -1,5 +1,6 @@
 import type { Register } from "claude-code";
 
+import { onPromptSubmit } from "./onPromptSubmit";
 import { onRenderBand } from "./onRenderBand";
 import { onRenderDetails } from "./onRenderDetails";
 import { onSessionCompact } from "./onSessionCompact";
@@ -18,6 +19,7 @@ export const register: Register = (on, options) => {
   onTurnStart(on);
   onTurnStep(on);
   onTurnComplete(on);
+  onPromptSubmit(on);
   onRenderBand(on);
   onRenderDetails(on);
 };

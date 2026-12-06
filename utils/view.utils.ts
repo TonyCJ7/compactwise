@@ -1,12 +1,16 @@
 import type { RenderSurface, Space } from "claude-code";
 
+import { CHECK_STATUSES } from "../constants/check.constants";
 import {
+  ASKING_TEXT,
   AUTO_COMPACT_NOTICE,
   BAND_ACTIONS,
   CACHE_DOT,
   CHECKED_MARK,
+  CHECKING_TEXT,
   CHOSEN_MARK,
   COMPACT_NOW_LABEL,
+  COMPACT_THEN_SEND_LABEL,
   COMPACTING_TEXT,
   DETAILS_ACTIONS,
   DETAILS_ROW_LABELS,
@@ -21,6 +25,7 @@ import {
   MODE_SETTING_LABEL,
   NO_PROMPT_TEXT,
   NOT_CHOSEN_MARK,
+  SEND_AS_IS_LABEL,
   SURFACES,
   TERMINAL_LEVEL_COLORS,
   UNCHECKED_MARK,
@@ -202,8 +207,12 @@ const overspendOf = (budget: MayBeNull<Budget>, isCompacting: boolean): MayBeNul
   };
 };
 
-const buttonsOf = (budget: MayBeNull<Budget>, isCompacting: boolean, isWorking: boolean): BandButton[] => {
-  if (isCompacting || isWorking || budget?.requestsLeft !== 0) {
+const buttonsOf = (
+  budget: MayBeNull<Budget>,
+  { isCompacting, checkStatus }: Snapshot,
+  isWorking: boolean,
+): BandButton[] => {
+  if (isCompacting || isWorking || checkStatus !== CHECK_STATUSES.IDLE || budget?.requestsLeft !== 0) {
     return [];
   }
 
@@ -215,7 +224,30 @@ const buttonsOf = (budget: MayBeNull<Budget>, isCompacting: boolean, isWorking: 
   ];
 };
 
-const questionOf = ({ isQuestionShown, settings }: Snapshot): MayBeNull<BandQuestion> => {
+const questionOf = ({ isQuestionShown, settings, checkStatus }: Snapshot): MayBeNull<BandQuestion> => {
+  if (checkStatus === CHECK_STATUSES.CHECKING) {
+    return {
+      text: CHECKING_TEXT,
+      buttons: [],
+    };
+  }
+
+  if (checkStatus === CHECK_STATUSES.ASKING) {
+    return {
+      text: ASKING_TEXT,
+      buttons: [
+        {
+          action: BAND_ACTIONS.COMPACT_THEN_SEND,
+          label: COMPACT_THEN_SEND_LABEL,
+        },
+        {
+          action: BAND_ACTIONS.SEND_AS_IS,
+          label: SEND_AS_IS_LABEL,
+        },
+      ],
+    };
+  }
+
   if (!isQuestionShown || settings.mode !== null) {
     return null;
   }
@@ -256,7 +288,7 @@ export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<
     cost,
     budget: budgetPartOf(budget, level, isCompacting),
     overspend: overspendOf(budget, isCompacting),
-    buttons: buttonsOf(budget, isCompacting, isWorking),
+    buttons: buttonsOf(budget, snapshot, isWorking),
     notices: noticesOf(snapshot, price, budget, isWorking),
     question: questionOf(snapshot),
   };

@@ -5,6 +5,8 @@ export type CacheLifetime = "5m" | "1h";
 
 export type AutoCompactMode = "off" | "ask" | "auto";
 
+export type CheckStatus = "idle" | "checking" | "asking" | "compacting";
+
 export type AutoCompactReading = {
   atTokens: number;
   windowTokens: number;
@@ -79,6 +81,8 @@ declare module "claude-code" {
       options: ModOptions;
       settings: ModSettings;
       isQuestionShown: boolean;
+      checkStatus: CheckStatus;
+      heldPrompts: string[];
     };
   }
 }

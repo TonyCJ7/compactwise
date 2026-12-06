@@ -150,6 +150,7 @@ When the switch is on, the mod compacts a chat you have left alone, 2 minutes be
 so only when all of these hold at that moment:
 
 - Claude is not working.
+- No prompt is being checked or held by the mod.
 - The cache is still warm, with at least 30 seconds left. After your computer was asleep, the moment has passed and the
   mod does nothing.
 - Nothing has compacted the chat since its last request, Claude Code's own compaction included.

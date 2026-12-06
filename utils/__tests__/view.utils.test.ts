@@ -2,6 +2,7 @@ import { expect, test } from "claude-code/testing";
 
 import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
+import { CHECK_STATUSES } from "../../constants/check.constants";
 import { AUTO_COMPACT_MODES } from "../../constants/store.constants";
 import {
   BAND_ACTIONS,
@@ -732,4 +733,50 @@ test("the question stays while Claude works and while a compact runs", () => {
   });
 
   expect(readBandView(compacting, true)?.question?.buttons).toHaveLength(3);
+});
+
+test("while the check runs the band reads it with no button, and \"Compact now\" is hidden", () => {
+  const view = readBandView(budgetChatAt(LARGE_CONTEXT, {
+    carriedDollars: 2.52,
+    checkStatus: CHECK_STATUSES.CHECKING,
+  }), false);
+
+  expect(view?.question).toEqual({
+    text: "Checking whether to compact first…",
+    buttons: [],
+  });
+  expect(view?.overspend?.text).toBe("overspent $0.84");
+  expect(view?.buttons).toEqual([]);
+});
+
+test("while the band asks it offers to compact then send, or to send as it is, and hides \"Compact now\"", () => {
+  const view = readBandView(budgetChatAt(LARGE_CONTEXT, {
+    carriedDollars: 2.52,
+    checkStatus: CHECK_STATUSES.ASKING,
+  }), false);
+
+  expect(view?.question).toEqual({
+    text: "This looks like new work. Compact first?",
+    buttons: [
+      {
+        action: BAND_ACTIONS.COMPACT_THEN_SEND,
+        label: "Compact, then send",
+      },
+      {
+        action: BAND_ACTIONS.SEND_AS_IS,
+        label: "Send as it is",
+      },
+    ],
+  });
+  expect(view?.buttons).toEqual([]);
+});
+
+test("while the mod compacts before a prompt \"Compact now\" is hidden and nothing is asked", () => {
+  const view = readBandView(budgetChatAt(LARGE_CONTEXT, {
+    carriedDollars: 2.52,
+    checkStatus: CHECK_STATUSES.COMPACTING,
+  }), false);
+
+  expect(view?.question).toBeNull();
+  expect(view?.buttons).toEqual([]);
 });

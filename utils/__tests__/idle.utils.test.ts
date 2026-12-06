@@ -1,6 +1,7 @@
 import { expect, test } from "claude-code/testing";
 
 import { LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
+import { CHECK_STATUSES } from "../../constants/check.constants";
 import { IDLE_LEAD_MS } from "../../constants/idle.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import type { Snapshot } from "../../types/snapshot.types";
@@ -45,6 +46,13 @@ test("a running turn, a compaction or a precompute since the last request, or a 
   expect(shouldIdleCompact(idleChatAt(400000, { isAwaitingCompactedSize: true }), NOW)).toBe(false);
   expect(shouldIdleCompact(idleChatAt(400000, { isPrecomputedSinceRequest: true }), NOW)).toBe(false);
   expect(shouldIdleCompact(idleChatAt(400000, { isCompacting: true }), NOW)).toBe(false);
+});
+
+test("a prompt being checked, asked about or compacted for gives false", () => {
+  expect(shouldIdleCompact(idleChatAt(400000, { checkStatus: CHECK_STATUSES.IDLE }), NOW)).toBe(true);
+  expect(shouldIdleCompact(idleChatAt(400000, { checkStatus: CHECK_STATUSES.CHECKING }), NOW)).toBe(false);
+  expect(shouldIdleCompact(idleChatAt(400000, { checkStatus: CHECK_STATUSES.ASKING }), NOW)).toBe(false);
+  expect(shouldIdleCompact(idleChatAt(400000, { checkStatus: CHECK_STATUSES.COMPACTING }), NOW)).toBe(false);
 });
 
 test("exactly 30 seconds left gives true, 29,999 ms gives false", () => {

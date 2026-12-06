@@ -12,11 +12,11 @@ import type {
   PromptRecord,
 } from "../types/state.types";
 
-const isRecord = (value: unknown): value is UnknownRecord => {
+export const isRecord = (value: unknown): value is UnknownRecord => {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 };
 
-const isRequestCount = (value: unknown): value is number => {
+export const isRequestCount = (value: unknown): value is number => {
   return typeof value === "number" && Number.isInteger(value) && value >= 1;
 };
 

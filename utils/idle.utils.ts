@@ -1,6 +1,7 @@
 import type { EngineInterface, Timer } from "claude-code";
 
 import { ASSUMED_KEPT_BY_COMPACT_TOKENS } from "../constants/budget.constants";
+import { CHECK_STATUSES } from "../constants/check.constants";
 import { COMPACT_KINDS } from "../constants/compact.constants";
 import { IDLE_LEAD_MS, IDLE_MIN_LEFT_MS } from "../constants/idle.constants";
 import type { MayBeUndefined } from "../types/common.types";
@@ -62,9 +63,10 @@ const isCompactCheaper = (snapshot: Snapshot): boolean => {
 
 export const shouldIdleCompact = (snapshot: Snapshot, now: number): boolean => {
   const { context, isTurnRunning, isAwaitingCompactedSize, isPrecomputedSinceRequest, isCompacting } = snapshot;
+  const isPromptUnderWay = snapshot.checkStatus !== CHECK_STATUSES.IDLE;
   const usualSize = usualCompactedSize(snapshot);
 
-  if (isTurnRunning || isAwaitingCompactedSize || isPrecomputedSinceRequest || isCompacting) {
+  if (isTurnRunning || isAwaitingCompactedSize || isPrecomputedSinceRequest || isCompacting || isPromptUnderWay) {
     return false;
   }
 

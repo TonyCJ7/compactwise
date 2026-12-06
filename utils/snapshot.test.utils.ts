@@ -1,3 +1,5 @@
+import { CHECK_STATUSES } from "../constants/check.constants";
+import { CACHE_LIFETIMES } from "../constants/price.constants";
 import type { Snapshot } from "../types/snapshot.types";
 import { FAKE_SESSION } from "./chat.test.utils";
 
@@ -40,6 +42,25 @@ export const snapshotAt = (tokens: number, change: Partial<Snapshot> = {}): Snap
       isIdleCompactOn: false,
     },
     isQuestionShown: false,
+    checkStatus: CHECK_STATUSES.IDLE,
+    heldPrompts: [],
     ...change,
   };
+};
+
+export const budgetedChatAt = (change: Partial<Snapshot> = {}): Snapshot => {
+  return snapshotAt(400000, {
+    cache: {
+      lifetime: CACHE_LIFETIMES.ONE_HOUR,
+      expiresAt: null,
+      isWarm: true,
+    },
+    compactedSizes: {
+      contextTokens: 100000,
+      writtenTokens: 75000,
+    },
+    carriedDollars: 0.6,
+    recentRequestCounts: [18, 18, 18, 18, 18],
+    ...change,
+  });
 };
