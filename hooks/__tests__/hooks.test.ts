@@ -2,11 +2,13 @@ import { expect, test } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
+import { EMPTY_PARTS } from "../../constants/prompt.constants";
 import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY, SETTINGS_KEY } from "../../constants/store.constants";
 import { FAKE_SESSION, SUMMARY, fakeChat, keptTrackingOf, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
 import { modeTextsOf, mountDetails } from "../../utils/details.test.utils";
 import { toCompactedSizes, toKeptDollars, toPrompts } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
+import { partsDollars } from "../../utils/price.utils";
 import type { FakeChat } from "../../types/chat.test.types";
 import type { CheckRecord, PromptRecord, Tracking } from "../../types/state.types";
 
@@ -75,6 +77,78 @@ test("two prompts give two rows with their request counts and dollars, kept with
   expectDollars(prompts[0]?.dollars ?? Number.NaN, 2 * READ_AT_LARGE_CONTEXT);
   expectDollars(prompts[1]?.dollars ?? Number.NaN, READ_AT_LARGE_CONTEXT);
   expect(keysWrittenWithLasts(chat)).toEqual(["carriedDollars", "promptLog"]);
+});
+
+test("a turn of two requests keeps the sums of their cost parts, which add up to its dollars", async ($, on) => {
+  const chat = largeChat();
+
+  chat.writtenTokens = 10000;
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point", 2);
+
+  const [prompt] = keptPrompts(chat);
+  const parts = prompt?.parts ?? EMPTY_PARTS;
+
+  expect(prompt?.parts).not.toBeNull();
+  expectDollars(parts.cacheRead, 2 * 0.078);
+  expectDollars(parts.cacheWrite, 2 * 0.16);
+  expectDollars(parts.output, 0);
+  expectDollars(parts.input, 0);
+  expectDollars(prompt?.dollars ?? Number.NaN, partsDollars(parts));
+});
+
+test("a model with no price keeps a prompt with four parts of zero", async ($, on) => {
+  const chat = {
+    ...largeChat(),
+    model: "made-up-model-9",
+  };
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point", 2);
+
+  const [prompt] = keptPrompts(chat);
+
+  expect(prompt?.requests).toBe(2);
+  expect(prompt?.dollars).toBe(0);
+  expect(prompt?.parts).toEqual(EMPTY_PARTS);
+});
+
+test("a running turn of the old shape counts on with no parts after a reload of the mod", async ($, on) => {
+  const chat = largeChat();
+
+  chat.keptBefore.runningTurn = {
+    text: KEPT_PROMPT.text,
+    requests: 1,
+    dollars: READ_AT_LARGE_CONTEXT,
+  };
+  fakeChat(on, chat);
+  await startSession($);
+  await sendRequest($, "one", 1);
+  await $.turn.complete({ turnId: "one", answer: "", durationMs: 1, isAborted: false, reason: "answer" });
+
+  const [prompt] = keptPrompts(chat);
+
+  expect(keptTexts(chat)).toEqual([KEPT_PROMPT.text]);
+  expect(prompt?.requests).toBe(2);
+  expectDollars(prompt?.dollars ?? Number.NaN, 2 * READ_AT_LARGE_CONTEXT);
+  expect(prompt?.parts).toBeNull();
+});
+
+test("a running turn of a wrong shape is read as no turn, so it adds no row", async ($, on) => {
+  const chat = largeChat();
+
+  chat.keptBefore.runningTurn = {
+    text: KEPT_PROMPT.text,
+    requests: "3",
+    dollars: READ_AT_LARGE_CONTEXT,
+  };
+  fakeChat(on, chat);
+  await startSession($);
+  await $.turn.complete({ turnId: "one", answer: "", durationMs: 1, isAborted: false, reason: "answer" });
+
+  expect(chat.kept.promptLog).toBeUndefined();
 });
 
 test("a subagent's turn and request are not counted in the prompt that started it", async ($, on) => {

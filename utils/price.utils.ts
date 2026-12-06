@@ -8,7 +8,7 @@ import {
   WRITE_MULTIPLIERS,
 } from "../constants/price.constants";
 import type { MayBeUndefined } from "../types/common.types";
-import type { CacheLifetime, ExtraPrices, MayBeNull, ModelPrice, PriceTable } from "../types/state.types";
+import type { CacheLifetime, CostParts, ExtraPrices, MayBeNull, ModelPrice, PriceTable } from "../types/state.types";
 
 const ENTRY_SEPARATOR = /[,\n]/;
 const PRICE_ENTRY = /^([^\s=]+)\s*=\s*(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/;
@@ -96,12 +96,32 @@ export const writeDollars = (tokens: number, price: ModelPrice, lifetime: CacheL
   return (tokens * price.input * WRITE_MULTIPLIERS[lifetime]) / TOKENS_PER_MILLION;
 };
 
-export const usageDollars = (usage: ModelUsage, price: ModelPrice, lifetime: CacheLifetime): number => {
-  const inputDollars = (usage.input_tokens * price.input) / TOKENS_PER_MILLION;
-  const outputDollars = (usage.output_tokens * price.output) / TOKENS_PER_MILLION;
+export const usageParts = (usage: ModelUsage, price: ModelPrice, lifetime: CacheLifetime): CostParts => {
+  return {
+    cacheRead: readDollars(usage.cache_read_input_tokens, price),
+    cacheWrite: writeDollars(usage.cache_creation_input_tokens, price, lifetime),
+    output: (usage.output_tokens * price.output) / TOKENS_PER_MILLION,
+    input: (usage.input_tokens * price.input) / TOKENS_PER_MILLION,
+  };
+};
 
-  return inputDollars
-    + readDollars(usage.cache_read_input_tokens, price)
-    + writeDollars(usage.cache_creation_input_tokens, price, lifetime)
-    + outputDollars;
+export const partsDollars = (parts: CostParts): number => {
+  return parts.input + parts.cacheRead + parts.cacheWrite + parts.output;
+};
+
+export const usageDollars = (usage: ModelUsage, price: ModelPrice, lifetime: CacheLifetime): number => {
+  return partsDollars(usageParts(usage, price, lifetime));
+};
+
+export const addParts = (first: MayBeNull<CostParts>, second: MayBeNull<CostParts>): MayBeNull<CostParts> => {
+  if (first === null || second === null) {
+    return null;
+  }
+
+  return {
+    cacheRead: first.cacheRead + second.cacheRead,
+    cacheWrite: first.cacheWrite + second.cacheWrite,
+    output: first.output + second.output,
+    input: first.input + second.input,
+  };
 };

@@ -274,6 +274,7 @@ const HABITS: Habits = {
       text: "Fix the failing test",
       requests: 6,
       dollars: 0.1,
+      parts: null,
     },
   ],
   largest: [
@@ -281,16 +282,19 @@ const HABITS: Habits = {
       text: "Port the build to the new bundler",
       requests: 40,
       dollars: 2,
+      parts: null,
     },
     {
       text: "Add the export feature",
       requests: 31,
       dollars: 1.5,
+      parts: null,
     },
     {
       text: "Split the store",
       requests: 22,
       dollars: 1,
+      parts: null,
     },
   ],
 };
@@ -401,11 +405,13 @@ test("each request stays under 20,000 characters for a digest built from the lon
       text: "w".repeat(60),
       requests: 999,
       dollars: 1,
+      parts: null,
     })),
     largest: Array.from({ length: 3 }, () => ({
       text: "w".repeat(60),
       requests: 999,
       dollars: 1,
+      parts: null,
     })),
   };
 

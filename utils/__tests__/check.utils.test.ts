@@ -135,6 +135,7 @@ const recordOf = (text: string, requests: number) => ({
   text,
   requests,
   dollars: 0.1,
+  parts: null,
 });
 
 test("the habits hold the average to one decimal, the large prompt size and the last five typed examples", () => {
@@ -213,6 +214,7 @@ test("with no recent count there is no average, and a log without texts gives no
         text: "",
         requests: 3,
         dollars: 0.1,
+        parts: null,
       },
     ],
     recentRequestCounts: [],

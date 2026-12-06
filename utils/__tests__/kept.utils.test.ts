@@ -1,7 +1,7 @@
 import { expect, test } from "claude-code/testing";
 
 import { CHECKS_KEPT, EMPTY_TRACKING } from "../../constants/check.constants";
-import { AGENT_TURN_PREFIXES } from "../../constants/prompt.constants";
+import { AGENT_TURN_PREFIXES, EMPTY_PARTS, EMPTY_TURN } from "../../constants/prompt.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import type { CheckRecord, Tracking } from "../../types/state.types";
 import {
@@ -12,9 +12,22 @@ import {
   toRecentList,
   toSettings,
   toTracking,
+  toTurn,
 } from "../kept.utils";
 
+const PARTS = {
+  cacheRead: 0.16,
+  cacheWrite: 0.05,
+  output: 0.03,
+  input: 0.01,
+};
 const TYPED_PROMPT = {
+  text: "Rename the parser's entry point",
+  requests: 3,
+  dollars: 0.25,
+  parts: PARTS,
+};
+const OLD_SHAPE_PROMPT = {
   text: "Rename the parser's entry point",
   requests: 3,
   dollars: 0.25,
@@ -44,15 +57,81 @@ test("a valid kept log comes back equal", () => {
       text: "",
       requests: 1,
       dollars: 0,
+      parts: EMPTY_PARTS,
     },
     {
       text: AGENT_TURN_PREFIXES[0],
       requests: 2,
       dollars: 0.5,
+      parts: null,
     },
   ];
 
   expect(toPrompts(log)).toEqual(log);
+});
+
+test("a prompt kept before its cost had parts is kept with no parts", () => {
+  expect(toPrompts([OLD_SHAPE_PROMPT])).toEqual([{
+    ...OLD_SHAPE_PROMPT,
+    parts: null,
+  }]);
+});
+
+test("parts of a wrong shape are no parts, and the prompt is still kept", () => {
+  const withParts = (parts: unknown) => ({
+    ...TYPED_PROMPT,
+    parts,
+  });
+  const noParts = withParts(null);
+  const { output: _dropped, ...noOutput } = PARTS;
+
+  expect(toPrompts([withParts("0.25")])).toEqual([noParts]);
+  expect(toPrompts([withParts([0.16, 0.05, 0.03, 0.01])])).toEqual([noParts]);
+  expect(toPrompts([withParts(noOutput)])).toEqual([noParts]);
+  expect(toPrompts([withParts({ ...PARTS, cacheWrite: -0.01 })])).toEqual([noParts]);
+  expect(toPrompts([withParts({ ...PARTS, input: Number.NaN })])).toEqual([noParts]);
+  expect(toPrompts([withParts({ ...PARTS, cacheRead: Number.POSITIVE_INFINITY })])).toEqual([noParts]);
+  expect(toPrompts([withParts({ ...PARTS, output: "0.03" })])).toEqual([noParts]);
+});
+
+test("parts with a zero are kept as they are", () => {
+  const zeroInput = {
+    ...TYPED_PROMPT,
+    parts: {
+      ...PARTS,
+      input: 0,
+    },
+  };
+
+  expect(toPrompts([zeroInput])).toEqual([zeroInput]);
+});
+
+test("a running turn of the old shape keeps its figures with no parts", () => {
+  expect(toTurn(OLD_SHAPE_PROMPT)).toEqual({
+    ...OLD_SHAPE_PROMPT,
+    parts: null,
+  });
+  expect(toTurn(TYPED_PROMPT)).toEqual(TYPED_PROMPT);
+  expect(toTurn(EMPTY_TURN)).toEqual(EMPTY_TURN);
+});
+
+test("a running turn may have no request yet, but needs a whole count, dollars and a text", () => {
+  const turnWith = (field: string, value: unknown) => ({
+    ...TYPED_PROMPT,
+    [field]: value,
+  });
+
+  expect(toTurn(turnWith("requests", 0))).toEqual(turnWith("requests", 0));
+  expect(toTurn(turnWith("requests", "3"))).toEqual(EMPTY_TURN);
+  expect(toTurn(turnWith("requests", -1))).toEqual(EMPTY_TURN);
+  expect(toTurn(turnWith("requests", 1.5))).toEqual(EMPTY_TURN);
+  expect(toTurn(turnWith("dollars", -0.01))).toEqual(EMPTY_TURN);
+  expect(toTurn(turnWith("dollars", Number.NaN))).toEqual(EMPTY_TURN);
+  expect(toTurn(turnWith("text", 7))).toEqual(EMPTY_TURN);
+  expect(toTurn(turnWith("parts", { ...PARTS, input: -1 }))).toEqual(turnWith("parts", null));
+  expect(toTurn(undefined)).toEqual(EMPTY_TURN);
+  expect(toTurn(null)).toEqual(EMPTY_TURN);
+  expect(toTurn([TYPED_PROMPT])).toEqual(EMPTY_TURN);
 });
 
 test("a prompt needs a whole request count of one or more", () => {

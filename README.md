@@ -20,7 +20,8 @@ you see it before you send the next prompt.
 > **Compactwise stores the first words of your prompts.**
 >
 > - **What is stored:** the first 60 characters of each prompt you type, with the number of requests it took and
->   what it cost. At most 50 prompts, counted since the last compact.
+>   what it cost. The cost is kept as four amounts: cache read, cache write, output and new input. At most 50
+>   prompts, counted since the last compact.
 > - **Where:** on your computer, in the chat's own transcript. It is stored nowhere else.
 > - **What it is used for:** the prompt list in the details pane, which shows the requests and the cost of each
 >   prompt. And the check that decides whether to compact before your next prompt. For that check, the first words
@@ -229,9 +230,11 @@ Set these when you install the mod, or later in `/config`.
 
 ## What the mod stores
 
-The mod keeps what belongs to one chat in the chat's own transcript, which Claude Code keeps on your computer. It
-holds the list of prompts since the last compact, with the number of requests and the cost of each, the sizes measured
-after the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. It also
+The mod keeps what belongs to one chat in the chat's own transcript, which Claude Code keeps on your computer. It holds
+the list of prompts since the last compact, with the number of requests and the cost of each, the sizes measured after
+the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. The cost of each
+prompt is kept as four amounts: what reading the cache cost, what writing to the cache cost, what Claude's output cost,
+and what the new input that was not cached cost. A prompt saved by an earlier version keeps its total only. It also
 holds the figures of the two tracking lines of the details pane, the same way: what the compacts saved and cost, and
 what the checks cost, with the waits and estimates of the last 50 checks. With "Keep the first words of each prompt"
 turned off, the mod saves no prompt text from then on. First words saved before that stay in the chat until its next

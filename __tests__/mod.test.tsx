@@ -61,6 +61,8 @@ test("two prompts, a compaction and one more prompt keep one prompt and show the
   expect(prompts.map((prompt) => prompt.text)).toEqual(["Carry on"]);
   expect(prompts[0]?.requests).toBe(1);
   expectDollars(prompts[0]?.dollars ?? Number.NaN, FIRST_REQUEST_DOLLARS);
+  expectDollars(prompts[0]?.parts?.cacheRead ?? Number.NaN, 0.005);
+  expectDollars(prompts[0]?.parts?.cacheWrite ?? Number.NaN, 1.2);
   expect(toCompactedSizes(chat.kept.compactedSizes?.value)).toEqual(COMPACTED_SIZES);
 });
 
@@ -84,7 +86,14 @@ test("a chat that restarts brings back its prompt list and its sizes, and counts
   await band.unmount();
   await sendPrompt($, "four", "And the tests");
 
-  expect(toPrompts(chat.kept.promptLog?.value).map((prompt) => prompt.text)).toEqual(["Carry on", "And the tests"]);
+  const prompts = toPrompts(chat.kept.promptLog?.value);
+
+  expect(prompts.map((prompt) => prompt.text)).toEqual(["Carry on", "And the tests"]);
+  expect(prompts[0]).toEqual({
+    ...KEPT_PROMPT,
+    parts: null,
+  });
+  expectDollars(prompts[1]?.parts?.cacheRead ?? Number.NaN, 0.08);
 });
 
 test("\"▸ Details\" opens the pane, which lists the finished prompts with their cost", async ($, on) => {

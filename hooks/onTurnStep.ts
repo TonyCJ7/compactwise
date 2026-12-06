@@ -1,5 +1,6 @@
 import type { On } from "claude-code";
 
+import { EMPTY_PARTS } from "../constants/prompt.constants";
 import { RECENT_COMPACTED_SIZES_KEY } from "../constants/store.constants";
 import {
   addCarried,
@@ -13,7 +14,7 @@ import { changeTracking } from "../state/check.state";
 import { addRequestToRunningTurn } from "../state/prompt.state";
 import { extraDollarsAt } from "../utils/budget.utils";
 import { lifetimeOf } from "../utils/cache.utils";
-import { findPrice, promptTokensOf, readDollars, usageDollars, writeDollars } from "../utils/price.utils";
+import { findPrice, promptTokensOf, readDollars, usageParts, writeDollars } from "../utils/price.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
 import { pushRecent } from "../utils/store.utils";
 import { addAvoided, addCompactionDollars, isReturnCold } from "../utils/tracking.utils";
@@ -32,16 +33,16 @@ export function onTurnStep(on: On): void {
     const { options, cache, isAwaitingCompactedSize, tracking } = snapshot;
     const price = findPrice(usage.model, tokens, options.extraPrices.prices);
     const lifetime = lifetimeOf(cache);
-    const dollars = price === undefined
-      ? 0
-      : usageDollars(usage, price, lifetime);
+    const parts = price === undefined
+      ? EMPTY_PARTS
+      : usageParts(usage, price, lifetime);
 
     await updateContext($, {
       tokens,
       isEstimated: false,
     });
     await setModel($, usage.model);
-    await addRequestToRunningTurn($, dollars);
+    await addRequestToRunningTurn($, parts);
     await setPrecomputedSinceRequest($, false);
 
     if (isAwaitingCompactedSize) {

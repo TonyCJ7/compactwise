@@ -1,5 +1,6 @@
 import { CHECK_STATUSES, EMPTY_TRACKING } from "../constants/check.constants";
 import { CACHE_LIFETIMES } from "../constants/price.constants";
+import { EMPTY_TURN } from "../constants/prompt.constants";
 import type { Snapshot } from "../types/snapshot.types";
 import { FAKE_SESSION } from "./chat.test.utils";
 
@@ -25,11 +26,7 @@ export const snapshotAt = (tokens: number, change: Partial<Snapshot> = {}): Snap
     isPrecomputedSinceRequest: false,
     recentCompactedSizes: [],
     promptLog: [],
-    runningTurn: {
-      text: "",
-      requests: 0,
-      dollars: 0,
-    },
+    runningTurn: EMPTY_TURN,
     recentRequestCounts: [],
     options: {
       extraPrices: {

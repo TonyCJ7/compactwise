@@ -569,16 +569,19 @@ test("the prompts are listed newest first, and a prompt with no kept text says s
         text: "add the option to",
         requests: 9,
         dollars: 0.84,
+        parts: null,
       },
       {
         text: "",
         requests: 6,
         dollars: 0.51,
+        parts: null,
       },
       {
         text: "refactor the price table",
         requests: 14,
         dollars: 1.32,
+        parts: null,
       },
     ],
   }));

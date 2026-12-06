@@ -43,10 +43,18 @@ export type ModOptions = {
   keepsPromptText: boolean;
 };
 
+export type CostParts = {
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  input: number;
+};
+
 export type PromptRecord = {
   text: string;
   requests: number;
   dollars: number;
+  parts: MayBeNull<CostParts>;
 };
 
 export type CompactedSizes = {

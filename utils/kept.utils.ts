@@ -1,6 +1,7 @@
 import { RECENT_KEPT } from "../constants/budget.constants";
 import { CHECKS_KEPT, EMPTY_TRACKING } from "../constants/check.constants";
 import { CACHE_LIFETIMES_NAMES } from "../constants/price.constants";
+import { EMPTY_TURN } from "../constants/prompt.constants";
 import { AUTO_COMPACT_MODES_NAMES, DEFAULT_SETTINGS } from "../constants/store.constants";
 import type { MayBeUndefined, UnknownRecord } from "../types/common.types";
 import type {
@@ -9,6 +10,7 @@ import type {
   CacheReading,
   CheckRecord,
   CompactedSizes,
+  CostParts,
   MayBeNull,
   ModSettings,
   PromptRecord,
@@ -47,20 +49,46 @@ const isAutoCompactMode = (value: unknown): value is AutoCompactMode => {
   return AUTO_COMPACT_MODES_NAMES.some((mode) => mode === value);
 };
 
-const toPrompt = (kept: unknown): MayBeUndefined<PromptRecord> => {
-  if (!isRecord(kept) || typeof kept.text !== "string") {
-    return undefined;
+const toParts = (kept: unknown): MayBeNull<CostParts> => {
+  if (!isRecord(kept) || !isZeroOrMore(kept.cacheRead) || !isZeroOrMore(kept.cacheWrite)) {
+    return null;
   }
 
-  if (!isRequestCount(kept.requests) || !isZeroOrMore(kept.dollars)) {
-    return undefined;
+  if (!isZeroOrMore(kept.output) || !isZeroOrMore(kept.input)) {
+    return null;
+  }
+
+  return {
+    cacheRead: kept.cacheRead,
+    cacheWrite: kept.cacheWrite,
+    output: kept.output,
+    input: kept.input,
+  };
+};
+
+export const toTurn = (kept: unknown): PromptRecord => {
+  if (!isRecord(kept) || typeof kept.text !== "string") {
+    return EMPTY_TURN;
+  }
+
+  if (!isWholeCount(kept.requests) || !isZeroOrMore(kept.dollars)) {
+    return EMPTY_TURN;
   }
 
   return {
     text: kept.text,
     requests: kept.requests,
     dollars: kept.dollars,
+    parts: toParts(kept.parts),
   };
+};
+
+const toPrompt = (kept: unknown): MayBeUndefined<PromptRecord> => {
+  const turn = toTurn(kept);
+
+  return isRequestCount(turn.requests)
+    ? turn
+    : undefined;
 };
 
 export const toPrompts = (kept: unknown): PromptRecord[] => {

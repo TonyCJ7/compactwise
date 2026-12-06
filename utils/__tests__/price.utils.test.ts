@@ -2,9 +2,18 @@ import type { ModelUsage } from "claude-code";
 import { expect, test } from "claude-code/testing";
 
 import { CACHE_LIFETIMES, MODEL_PRICES_PER_MILLION } from "../../constants/price.constants";
-import type { ModelPrice } from "../../types/state.types";
+import type { CostParts, ModelPrice } from "../../types/state.types";
 import { expectDollars } from "../money.test.utils";
-import { findPrice, readDollars, readExtraPrices, usageDollars, writeDollars } from "../price.utils";
+import {
+  addParts,
+  findPrice,
+  partsDollars,
+  readDollars,
+  readExtraPrices,
+  usageDollars,
+  usageParts,
+  writeDollars,
+} from "../price.utils";
 
 const FABLE: ModelPrice = {
   input: 8,
@@ -13,6 +22,12 @@ const FABLE: ModelPrice = {
 };
 const NO_EXTRA = {};
 const SMALL_PROMPT = 1;
+const REQUEST_USAGE: ModelUsage = {
+  input_tokens: 1000,
+  cache_read_input_tokens: 400000,
+  cache_creation_input_tokens: 2000,
+  output_tokens: 500,
+};
 
 test("a model is priced by the longest listed name its id contains", () => {
   expect(findPrice("claude-opus-5-5[1m]", SMALL_PROMPT, NO_EXTRA)).toEqual({ input: 4, output: 20, cacheRead: 0.2 });
@@ -106,12 +121,48 @@ test("reading and writing the context is priced per million tokens", () => {
 });
 
 test("a request is priced by each kind of token it used", () => {
-  const usage: ModelUsage = {
-    input_tokens: 1000,
-    cache_read_input_tokens: 400000,
-    cache_creation_input_tokens: 2000,
-    output_tokens: 500,
-  };
+  expectDollars(usageDollars(REQUEST_USAGE, FABLE, CACHE_LIFETIMES.ONE_HOUR), 0.008 + 0.08 + 0.032 + 0.02);
+});
 
-  expectDollars(usageDollars(usage, FABLE, CACHE_LIFETIMES.ONE_HOUR), 0.008 + 0.08 + 0.032 + 0.02);
+test("a request's cost is split into its four parts, and its total is their sum", () => {
+  const parts = usageParts(REQUEST_USAGE, FABLE, CACHE_LIFETIMES.ONE_HOUR);
+
+  expectDollars(parts.cacheRead, 0.08);
+  expectDollars(parts.cacheWrite, 0.032);
+  expectDollars(parts.output, 0.02);
+  expectDollars(parts.input, 0.008);
+  expectDollars(partsDollars(parts), 0.14);
+  expect(usageDollars(REQUEST_USAGE, FABLE, CACHE_LIFETIMES.ONE_HOUR)).toBe(partsDollars(parts));
+});
+
+test("a cache write on the five-minute cache is its own part at its own price", () => {
+  expectDollars(usageParts(REQUEST_USAGE, FABLE, CACHE_LIFETIMES.FIVE_MINUTES).cacheWrite, 0.02);
+});
+
+const FIRST_PARTS: CostParts = {
+  cacheRead: 0.08,
+  cacheWrite: 0.032,
+  output: 0.02,
+  input: 0.008,
+};
+const SECOND_PARTS: CostParts = {
+  cacheRead: 0.02,
+  cacheWrite: 0,
+  output: 0.04,
+  input: 0.001,
+};
+
+test("two sets of parts add up part by part", () => {
+  const sum = addParts(FIRST_PARTS, SECOND_PARTS);
+
+  expectDollars(sum?.cacheRead ?? Number.NaN, 0.1);
+  expectDollars(sum?.cacheWrite ?? Number.NaN, 0.032);
+  expectDollars(sum?.output ?? Number.NaN, 0.06);
+  expectDollars(sum?.input ?? Number.NaN, 0.009);
+});
+
+test("a sum with an unknown set of parts has no parts", () => {
+  expect(addParts(null, SECOND_PARTS)).toBeNull();
+  expect(addParts(FIRST_PARTS, null)).toBeNull();
+  expect(addParts(null, null)).toBeNull();
 });

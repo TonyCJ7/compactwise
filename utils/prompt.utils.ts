@@ -2,6 +2,7 @@ import { AGENT_TURN_PREFIXES } from "../constants/prompt.constants";
 import type { MayBeUndefined } from "../types/common.types";
 import type { PromptRecord } from "../types/state.types";
 import { previewOf, typedTextOf } from "./format.utils";
+import { addParts } from "./price.utils";
 
 export const agentMarkerOf = (text: string): MayBeUndefined<string> => {
   return AGENT_TURN_PREFIXES.find((prefix) => text.startsWith(prefix));
@@ -36,6 +37,7 @@ export const foldAgentTurns = (turns: PromptRecord[]): PromptRecord[] => {
       text: previous.text,
       requests: previous.requests + turn.requests,
       dollars: previous.dollars + turn.dollars,
+      parts: addParts(previous.parts, turn.parts),
     };
   }
 

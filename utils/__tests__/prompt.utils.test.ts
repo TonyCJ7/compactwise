@@ -1,22 +1,36 @@
 import { expect, test } from "claude-code/testing";
 
+import type { PromptRecord } from "../../types/state.types";
 import { expectDollars } from "../money.test.utils";
 import { agentMarkerOf, foldAgentTurns, isAgentTurn, runningTurnTextOf } from "../prompt.utils";
 
-const TYPED_TURN = {
+const TYPED_TURN: PromptRecord = {
   text: "Rename the parser's entry point",
   requests: 3,
   dollars: 0.25,
+  parts: {
+    cacheRead: 0.125,
+    cacheWrite: 0.0625,
+    output: 0.05,
+    input: 0.0125,
+  },
 };
-const TASK_NOTICE_TURN = {
+const TASK_NOTICE_TURN: PromptRecord = {
   text: "<task-notification>The build in the background finished.</task-notification>",
   requests: 2,
   dollars: 0.5,
+  parts: {
+    cacheRead: 0.25,
+    cacheWrite: 0.125,
+    output: 0.1,
+    input: 0.025,
+  },
 };
-const AGENT_MESSAGE_TURN = {
+const AGENT_MESSAGE_TURN: PromptRecord = {
   text: "<agent-message from=\"made-up-agent\">The tests pass.</agent-message>",
   requests: 4,
   dollars: 0.125,
+  parts: null,
 };
 
 test("the marker of a turn is the agent prefix its text starts with", () => {
@@ -35,10 +49,11 @@ test("a turn an agent or a background task raised is an agent turn", () => {
 });
 
 test("an agent's turn adds its requests and dollars to the prompt before it", () => {
-  const nextTyped = {
+  const nextTyped: PromptRecord = {
     text: "Now update the README",
     requests: 1,
     dollars: 0.0625,
+    parts: null,
   };
 
   const prompts = foldAgentTurns([TYPED_TURN, TASK_NOTICE_TURN, nextTyped]);
@@ -54,6 +69,22 @@ test("several agent turns in a row all fold into the one prompt before them", ()
 
   expect(prompts.map((prompt) => prompt.requests)).toEqual([9]);
   expectDollars(prompts[0]?.dollars ?? Number.NaN, 0.875);
+});
+
+test("an agent's turn adds its cost parts to the prompt before it, part by part", () => {
+  const [prompt] = foldAgentTurns([TYPED_TURN, TASK_NOTICE_TURN]);
+
+  expectDollars(prompt?.parts?.cacheRead ?? Number.NaN, 0.375);
+  expectDollars(prompt?.parts?.cacheWrite ?? Number.NaN, 0.1875);
+  expectDollars(prompt?.parts?.output ?? Number.NaN, 0.15);
+  expectDollars(prompt?.parts?.input ?? Number.NaN, 0.0375);
+});
+
+test("a fold with a turn whose parts are unknown has no parts, and keeps its total", () => {
+  const [prompt] = foldAgentTurns([TYPED_TURN, AGENT_MESSAGE_TURN]);
+
+  expect(prompt?.parts).toBeNull();
+  expectDollars(prompt?.dollars ?? Number.NaN, 0.375);
 });
 
 test("an agent's turn with no prompt before it stays as its own row", () => {

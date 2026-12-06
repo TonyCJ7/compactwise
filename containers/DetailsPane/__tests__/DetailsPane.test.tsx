@@ -53,11 +53,13 @@ test("the pane shows the heading, the Budget row and a prompt with its cost on b
       text: "refactor the price table",
       requests: 14,
       dollars: 1.32,
+      parts: null,
     },
     {
       text: "",
       requests: 6,
       dollars: 0.51,
+      parts: null,
     },
   ];
 
@@ -99,6 +101,7 @@ test("fifty prompts of 60 letters with no space are cut at the end, and the numb
     text: UNBROKEN_TEXT,
     requests: 9,
     dollars: 0.84,
+    parts: null,
   }));
 
   fakeChat(on, keptChat(prompts));
