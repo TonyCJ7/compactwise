@@ -19,6 +19,7 @@ import {
   NOT_PROMPT_PREFIXES,
 } from "../constants/check.constants";
 import type { Digest, Habits, TextEnds } from "../types/check.types";
+import type { PromptRecord } from "../types/state.types";
 import { formatRequests, typedTextOf } from "./format.utils";
 
 export const firstCharacters = (text: string, length: number): string => {
@@ -125,16 +126,20 @@ const digestPartsOf = (digest: Digest): string[] => {
   ];
 };
 
-const habitPartsOf = ({ averageRequests, largePromptSize, examples }: Habits): string[] => {
+const lineOf = ({ text, requests }: PromptRecord): string => {
+  return `${formatRequests(requests)}: ${text}`;
+};
+
+const habitPartsOf = ({ averageRequests, largePromptSize, examples, largest }: Habits): string[] => {
   const average = averageRequests === null
     ? ""
     : String(averageRequests);
-  const exampleLines = examples.map(({ text, requests }) => `${formatRequests(requests)}: ${text}`);
 
   return [
     partOf(DIGEST_LABELS.AVERAGE_REQUESTS, average),
     partOf(DIGEST_LABELS.LARGE_PROMPT_SIZE, formatRequests(largePromptSize)),
-    partOf(DIGEST_LABELS.EXAMPLES, exampleLines.join("\n")),
+    partOf(DIGEST_LABELS.EXAMPLES, examples.map(lineOf).join("\n")),
+    partOf(DIGEST_LABELS.LARGEST, largest.map(lineOf).join("\n")),
   ];
 };
 

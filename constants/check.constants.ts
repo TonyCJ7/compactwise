@@ -69,6 +69,8 @@ export const DIGEST_FILE_NAME_CHARACTERS = 200;
 
 export const HABIT_EXAMPLES_KEPT = 5;
 
+export const HABIT_LARGEST_KEPT = 3;
+
 export const EDIT_TOOLS = ["Edit", "Write"] as const;
 
 export const NOT_PROMPT_PREFIXES = [
@@ -93,6 +95,7 @@ export const DIGEST_LABELS = {
   AVERAGE_REQUESTS: "The person's average requests per prompt",
   LARGE_PROMPT_SIZE: "The person's large prompt size (three in four of their prompts take no more requests)",
   EXAMPLES: "Recent prompts of the person, each with the requests it took",
+  LARGEST: "Earlier prompts of the person that took the most requests, each with the requests it took",
 } as const;
 
 const DIGEST_DESCRIPTION = "The user message is a digest of a coding chat with Claude Code: the prompt that started "
@@ -111,7 +114,8 @@ export const ESTIMATE_INSTRUCTIONS = [
     + "a short question takes one.",
   DIGEST_DESCRIPTION,
   "After the digest come the person's habits: their average requests per prompt, their large prompt size, "
-    + "and recent prompts with the requests each one took.",
+    + "recent prompts with the requests each one took, and the earlier prompts that took the most requests.",
+  "Each of those prompts is cut to its first words, so a short text can stand for a large task.",
   QUOTED_MATERIAL,
   "Estimate how many requests the new prompt will take.",
   ONE_OBJECT_ONLY,

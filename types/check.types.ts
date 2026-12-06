@@ -25,6 +25,7 @@ export type Habits = {
   averageRequests: MayBeNull<number>;
   largePromptSize: number;
   examples: PromptRecord[];
+  largest: PromptRecord[];
 };
 
 export type BreakVerdict = {

@@ -131,12 +131,13 @@ test("the gate opens with no request left", () => {
   expect(shouldCheck(budgetedChatAt({ carriedDollars: 2.52 }), TYPED)).toBe(true);
 });
 
+const recordOf = (text: string, requests: number) => ({
+  text,
+  requests,
+  dollars: 0.1,
+});
+
 test("the habits hold the average to one decimal, the large prompt size and the last five typed examples", () => {
-  const recordOf = (text: string, requests: number) => ({
-    text,
-    requests,
-    dollars: 0.1,
-  });
   const promptLog = [
     recordOf("first", 1),
     recordOf("second", 2),
@@ -158,6 +159,53 @@ test("the habits hold the average to one decimal, the large prompt size and the 
   expect(habits.examples.map((example) => example.text)).toEqual(["second", "third", "fourth", "fifth", "sixth"]);
 });
 
+const typedLogOf = (counts: number[]) => counts.map((requests, index) => recordOf(`prompt ${index + 1}`, requests));
+
+test("the largest prompts are the three with the most requests that the examples leave out, largest first", () => {
+  const habits = habitsOf(budgetedChatAt({ promptLog: typedLogOf([1, 9, 2, 8, 3, 4, 5, 6, 7]) }));
+
+  expect(habits.examples.map(({ requests }) => requests)).toEqual([3, 4, 5, 6, 7]);
+  expect(habits.largest.map(({ requests }) => requests)).toEqual([9, 8, 2]);
+});
+
+test("of two older prompts with the same requests the newer is the larger one", () => {
+  const habits = habitsOf(budgetedChatAt({ promptLog: typedLogOf([7, 7, 7, 7, 1, 1, 1, 1, 1]) }));
+
+  expect(habits.largest.map(({ text }) => text)).toEqual(["prompt 4", "prompt 3", "prompt 2"]);
+});
+
+test("with five typed prompts or fewer there are no largest prompts", () => {
+  expect(habitsOf(budgetedChatAt({ promptLog: typedLogOf([1, 9, 2, 8, 3]) })).largest).toEqual([]);
+  expect(habitsOf(budgetedChatAt({ promptLog: typedLogOf([1, 9]) })).largest).toEqual([]);
+  expect(habitsOf(budgetedChatAt({ promptLog: [] })).largest).toEqual([]);
+});
+
+test("an agent's turn and an empty text are never among the largest prompts", () => {
+  const promptLog = [
+    ...typedLogOf([1, 2, 3]),
+    recordOf("<task-notification>done</task-notification>", 99),
+    recordOf("", 98),
+    ...typedLogOf([4, 5, 6, 7, 8]),
+  ];
+
+  expect(habitsOf(budgetedChatAt({ promptLog })).largest.map(({ requests }) => requests)).toEqual([3, 2, 1]);
+});
+
+test("with the option off the saved texts are not sent, and the average and the large prompt size stay", () => {
+  const habits = habitsOf(budgetedChatAt({
+    promptLog: typedLogOf([1, 9, 2, 8, 3, 4, 5, 6, 7]),
+    options: {
+      ...budgetedChatAt().options,
+      keepsPromptText: false,
+    },
+  }));
+
+  expect(habits.examples).toEqual([]);
+  expect(habits.largest).toEqual([]);
+  expect(habits.averageRequests).toBe(18);
+  expect(habits.largePromptSize).toBe(18);
+});
+
 test("with no recent count there is no average, and a log without texts gives no example", () => {
   const habits = habitsOf(budgetedChatAt({
     promptLog: [
@@ -172,6 +220,7 @@ test("with no recent count there is no average, and a log without texts gives no
 
   expect(habits.averageRequests).toBeNull();
   expect(habits.examples).toEqual([]);
+  expect(habits.largest).toEqual([]);
 });
 
 test("the habits' large prompt size is the one the budget uses", () => {

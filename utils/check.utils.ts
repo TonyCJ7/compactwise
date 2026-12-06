@@ -1,6 +1,6 @@
 import type { EngineInterface, ModelCompleteRequest, ModelCompleteResult, PromptSubmitInput } from "claude-code";
 
-import { CHECK_DECISIONS, CONFIDENCE_BAR, HABIT_EXAMPLES_KEPT } from "../constants/check.constants";
+import { CHECK_DECISIONS, CONFIDENCE_BAR, HABIT_EXAMPLES_KEPT, HABIT_LARGEST_KEPT } from "../constants/check.constants";
 import { changeTracking } from "../state/check.state";
 import type { BreakVerdict, CheckDecision, CheckDecisionInput, Habits, SettledCall } from "../types/check.types";
 import type { UnknownRecord } from "../types/common.types";
@@ -28,13 +28,21 @@ const averageOf = (counts: number[]): MayBeNull<number> => {
   return Math.round(mean * 10) / 10;
 };
 
-export const habitsOf = ({ recentRequestCounts, promptLog }: Snapshot): Habits => {
+export const habitsOf = ({ recentRequestCounts, promptLog, options }: Snapshot): Habits => {
+  const typed = options.keepsPromptText
+    ? promptLog.filter(({ text }) => text !== "" && !isAgentTurn(text))
+    : [];
+  const examples = typed.slice(-HABIT_EXAMPLES_KEPT);
+  const olderNewestFirst = typed.slice(0, typed.length - examples.length).reverse();
+  const largest = olderNewestFirst
+    .sort((first, second) => second.requests - first.requests)
+    .slice(0, HABIT_LARGEST_KEPT);
+
   return {
     averageRequests: averageOf(recentRequestCounts),
     largePromptSize: largePromptSize(recentRequestCounts),
-    examples: promptLog
-      .filter(({ text }) => text !== "" && !isAgentTurn(text))
-      .slice(-HABIT_EXAMPLES_KEPT),
+    examples,
+    largest,
   };
 };
 

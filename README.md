@@ -16,6 +16,26 @@ A button in the band compacts the chat. It is in development and is not publishe
 Every request sends the whole conversation again. In a long chat that is the largest part of the cost. The band lets
 you see it before you send the next prompt.
 
+> [!IMPORTANT]
+> **Compactwise stores the first words of your prompts.**
+>
+> - **What is stored:** the first 60 characters of each prompt you type, with the number of requests it took and
+>   what it cost. At most 50 prompts, counted since the last compact.
+> - **Where:** on your computer, in the chat's own transcript. It is stored nowhere else.
+> - **What it is used for:** the prompt list in the details pane, which shows the requests and the cost of each
+>   prompt. And the check that decides whether to compact before your next prompt. For that check, the first words
+>   of up to eight earlier prompts are sent to Claude Sonnet through your own Claude Code account, with a short
+>   digest of the chat. This happens only when auto compact is set to "Ask me each time" or "Compact automatically".
+> - **To turn it off:** set "Keep the first words of each prompt" to off. From then on the mod saves only the
+>   counts, and those eight prompts are no longer sent. First words saved before that stay in the chat until its
+>   next compact.
+> - **What the check sends in any case:** its digest of the chat. That is the start of the chat's first prompt and
+>   of its last two prompts, the start and the end of Claude's last answer, the names of the files edited, and your
+>   new prompt. The digest is read from the chat and is not stored. To send nothing at all, set auto compact to
+>   "Off".
+>
+> The details are under [What the mod stores](#what-the-mod-stores).
+
 ## Install
 
 At the prompt of a terminal session:
@@ -214,7 +234,8 @@ holds the list of prompts since the last compact, with the number of requests an
 after the last compact, the last reading of the prompt cache, and the dollars carried since the last compact. It also
 holds the figures of the two tracking lines of the details pane, the same way: what the compacts saved and cost, and
 what the checks cost, with the waits and estimates of the last 50 checks. With "Keep the first words of each prompt"
-turned off, no prompt text is kept.
+turned off, the mod saves no prompt text from then on. First words saved before that stay in the chat until its next
+compact, or until 50 newer prompts have replaced them.
 
 The mod's own store, also on your computer, holds what all your chats share: the auto compact choice, the idle
 compact switch, the request counts of your last 20 prompts, which set the size of a large prompt, and the sizes the
@@ -223,8 +244,10 @@ last 20 compacts left behind, which idle compact compares a chat with.
 With auto compact "Off", or before you choose, the mod sends nothing anywhere. With "Ask me each time" or "Compact
 automatically", it checks a prompt you type once the budget has no more requests left than a large prompt of yours
 takes. The check sends a short digest of the chat and your new prompt to Claude Sonnet through your own Claude Code
-account. The digest is not stored. Slash commands, prompts with images or @-mentions, and prompts sent while Claude is
-working are never checked.
+account. The digest is not stored. It also holds the first words of up to eight of this chat's earlier prompts (the
+five most recent and the three that took the most requests), each with the number of requests it took. With "Keep the
+first words of each prompt" turned off, none of them is sent. Slash commands, prompts with images or @-mentions, and
+prompts sent while Claude is working are never checked.
 
 ## Limits
 

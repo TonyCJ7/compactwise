@@ -5,6 +5,7 @@ import {
   BREAK_INSTRUCTIONS,
   BREAK_LIMIT_MS,
   BREAK_SCHEMA,
+  DIGEST_LABELS,
   ESTIMATE_INSTRUCTIONS,
   ESTIMATE_LIMIT_MS,
   ESTIMATE_SCHEMA,
@@ -275,6 +276,23 @@ const HABITS: Habits = {
       dollars: 0.1,
     },
   ],
+  largest: [
+    {
+      text: "Port the build to the new bundler",
+      requests: 40,
+      dollars: 2,
+    },
+    {
+      text: "Add the export feature",
+      requests: 31,
+      dollars: 1.5,
+    },
+    {
+      text: "Split the store",
+      requests: 22,
+      dollars: 1,
+    },
+  ],
 };
 
 test("the estimate asks Sonnet with its own instructions, schema and limit, and the habits in the prompt", () => {
@@ -294,6 +312,23 @@ test("the estimate asks Sonnet with its own instructions, schema and limit, and 
   expect(request.prompt).toContain("4.2");
   expect(request.prompt).toContain("15");
   expect(request.prompt).toContain("6 requests: Fix the failing test");
+});
+
+test("the estimate writes the three largest prompts after the recent ones, and its instructions say so", () => {
+  const request = estimateRequest(FULL_DIGEST, HABITS);
+  const { system } = request;
+  const prompt = String(request.prompt);
+  const recent = prompt.indexOf("Recent prompts of the person");
+  const largest = prompt.indexOf(`${DIGEST_LABELS.LARGEST}:\n40 requests: Port the build to the new bundler`);
+
+  expect(recent).toBeGreaterThan(-1);
+  expect(largest).toBeGreaterThan(recent);
+  expect(prompt).toContain("40 requests: Port the build to the new bundler\n31 requests: Add the export feature\n"
+    + "22 requests: Split the store");
+  expect(system).toContain("recent prompts with the requests each one took, and the earlier prompts that took the most "
+    + "requests.");
+  expect(system).toContain("Each of those prompts is cut to its first words, so a short text can stand for a large "
+    + "task.");
 });
 
 test("the break check asks Sonnet with its own instructions, schema and limit, and no habits", () => {
@@ -327,10 +362,12 @@ test("the estimate leaves the average out when there is none, and writes no exam
     averageRequests: null,
     largePromptSize: 15,
     examples: [],
+    largest: [],
   }).prompt;
 
   expect(prompt).not.toContain("average");
   expect(prompt).not.toContain("Recent prompts");
+  expect(prompt).not.toContain(DIGEST_LABELS.LARGEST);
   expect(prompt).toContain("large prompt size");
 });
 
@@ -361,6 +398,11 @@ test("each request stays under 20,000 characters for a digest built from the lon
     averageRequests: 123.4,
     largePromptSize: 999,
     examples: Array.from({ length: 5 }, () => ({
+      text: "w".repeat(60),
+      requests: 999,
+      dollars: 1,
+    })),
+    largest: Array.from({ length: 3 }, () => ({
       text: "w".repeat(60),
       requests: 999,
       dollars: 1,
