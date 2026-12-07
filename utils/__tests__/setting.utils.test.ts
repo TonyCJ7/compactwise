@@ -124,7 +124,7 @@ test("a press whose store read is refused shows the toast, writes nothing and le
 
   expect(toasts).toEqual([NOT_SAVED_TEXT, NOT_SAVED_TEXT]);
   expect(chat.store?.[SETTINGS_KEY]).toBeUndefined();
-  expect(await modeTextsInPane($)).toEqual(["( ) Off", "( ) Ask me each time", "( ) Compact automatically"]);
+  expect(await modeTextsInPane($)).toEqual(["Off", "Ask me each time", "Compact automatically"]);
   expect(chat.kept.settings?.value).toEqual({
     mode: null,
     isIdleCompactOn: false,
@@ -152,7 +152,7 @@ test("a mode press whose store write is refused shows the toast and leaves the r
   expect(toasts).toEqual([NOT_SAVED_TEXT]);
   expect(chat.kept.isQuestionShown).toBeUndefined();
   expect(await after.find({ type: "Text", text: NOTICE_START })).toBeDefined();
-  expect(await modeTextsInPane($)).toEqual(["( ) Off", "( ) Ask me each time", "( ) Compact automatically"]);
+  expect(await modeTextsInPane($)).toEqual(["Off", "Ask me each time", "Compact automatically"]);
   await after.unmount();
 });
 
@@ -200,11 +200,11 @@ test("a store read refused when a prompt finishes keeps the settings this chat r
   isReadable = false;
   await sendPrompt($, "one");
 
-  expect(await modeTextsInPane($)).toEqual(["( ) Off", "( ) Ask me each time", "(•) Compact automatically"]);
+  expect(await modeTextsInPane($)).toEqual(["Off", "Ask me each time", "Compact automatically (3)"]);
   expect(await idleTextInPane($)).toBe("[x] Compact 2 minutes before the cache expires");
 });
 
-test("a store read refused when \"▸ Details\" is pressed keeps the settings this chat read last", async ($, on) => {
+test("a store read refused when \"Details\" is pressed keeps the settings this chat read last", async ($, on) => {
   let isReadable = true;
 
   on("store.get", { key: SETTINGS_KEY }, () => {
@@ -222,7 +222,7 @@ test("a store read refused when \"▸ Details\" is pressed keeps the settings th
   await band.press({ key: DETAILS_LABEL });
   await band.unmount();
 
-  expect(await modeTextsInPane($)).toEqual(["( ) Off", "( ) Ask me each time", "(•) Compact automatically"]);
+  expect(await modeTextsInPane($)).toEqual(["Off", "Ask me each time", "Compact automatically (3)"]);
   expect(await idleTextInPane($)).toBe("[x] Compact 2 minutes before the cache expires");
 });
 
@@ -244,11 +244,11 @@ test("after a refused store read, the next read that works shows what another ch
   };
   await sendPrompt($, "one");
 
-  expect(await modeTextsInPane($)).toEqual(["( ) Off", "( ) Ask me each time", "(•) Compact automatically"]);
+  expect(await modeTextsInPane($)).toEqual(["Off", "Ask me each time", "Compact automatically (3)"]);
 
   isReadable = true;
   await sendPrompt($, "two");
 
-  expect(await modeTextsInPane($)).toEqual(["( ) Off", "(•) Ask me each time", "( ) Compact automatically"]);
+  expect(await modeTextsInPane($)).toEqual(["Off", "Ask me each time (2)", "Compact automatically"]);
   expect(await idleTextInPane($)).toBe("[ ] Compact 2 minutes before the cache expires");
 });

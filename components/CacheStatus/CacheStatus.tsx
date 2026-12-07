@@ -1,20 +1,32 @@
-import type { ElementTable, RenderElement } from "claude-code";
+import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
-import { CACHE_DOT } from "../../constants/view.constants";
+import { LEVEL_DOT, SURFACES } from "../../constants/view.constants";
 import type { LevelColors, Note } from "../../types/view.types";
 
 type CacheStatusProps = {
   elements: ElementTable;
+  surface: RenderSurface;
   colors: LevelColors;
   note: Note;
 };
 
-export const CacheStatus = ({ elements, colors, note }: CacheStatusProps): RenderElement => {
+export const CacheStatus = ({ elements, surface, colors, note }: CacheStatusProps): RenderElement => {
   const { Text } = elements;
 
+  if (surface === SURFACES.TERMINAL) {
+    return (
+      <Text size="caption" color={colors[note.level]}>
+        {`${LEVEL_DOT} ${note.text}`}
+      </Text>
+    );
+  }
+
   return (
-    <Text size="caption" color={colors[note.level]}>
-      {`${CACHE_DOT} ${note.text}`}
+    <Text size="caption">
+      <Text color={colors[note.level]}>
+        {`${LEVEL_DOT} `}
+      </Text>
+      {note.text}
     </Text>
   );
 };

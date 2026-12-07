@@ -12,13 +12,12 @@ export const LEVELS = {
   PAST: "past",
 } as const;
 
-// Raw colours: Cursor draws the theme's success, warning and error keys as plain text,
-// and the bar is an image that cannot use theme keys at all.
+// Marks only, each 3:1 on a light and a dark pane: Cursor has no key for a warning, and the bar is an image.
 export const LEVEL_COLORS = {
-  [LEVELS.CALM]: "#3fb950",
-  [LEVELS.NOTE]: "#8b949e",
-  [LEVELS.NEAR]: "#d29922",
-  [LEVELS.PAST]: "#f85149",
+  [LEVELS.CALM]: "#359C44",
+  [LEVELS.NOTE]: "#818A95",
+  [LEVELS.NEAR]: "#B0811D",
+  [LEVELS.PAST]: "#F85149",
 } as const;
 
 export const TERMINAL_LEVEL_COLORS = {
@@ -96,7 +95,7 @@ export const BAND_ACTIONS = {
   ...MODE_ACTIONS,
 } as const;
 
-export const DETAILS_LABEL = "▸ Details";
+export const DETAILS_LABEL = "Details";
 
 export const COMPACT_NOW_LABEL = "Compact now";
 
@@ -131,7 +130,7 @@ export const TRACKING_ROW_LABELS = {
 
 export const TRACKING_LABEL_COLUMNS = 21;
 
-export const CACHE_DOT = "●";
+export const LEVEL_DOT = "●";
 
 export const PROMPTS_HEADING = "Prompts since the last compact";
 
@@ -141,8 +140,17 @@ export const NO_PROMPT_TEXT = "(no typed prompt)";
 
 export const DETAILS_ACTIONS = {
   TOGGLE_IDLE: "toggleIdle",
+  COMPACT_NOW: "compactNow",
   ...MODE_ACTIONS,
 } as const;
+
+export const MODE_HOTKEYS = {
+  [MODE_ACTIONS.MODE_OFF]: "1",
+  [MODE_ACTIONS.MODE_ASK]: "2",
+  [MODE_ACTIONS.MODE_AUTO]: "3",
+} as const satisfies Record<ModeAction, string>;
+
+export const IDLE_HOTKEY = "i";
 
 export const IDLE_SETTING_LABEL = "Idle compact";
 
@@ -156,7 +164,20 @@ export const CHOSEN_MARK = "(•)";
 
 export const NOT_CHOSEN_MARK = "( )";
 
+export const NOT_CHOSEN_OPTION = {
+  value: "notChosen",
+  label: "Not chosen",
+};
+
 export const SETTINGS_NOT_SAVED_TEXT = "The setting could not be saved. Try again.";
+
+export const QUIET_COLOR = "inactive";
+
+export const ACCENT_COLOR = "claude";
+
+export const CARD_MIN_WIDTH = 20;
+
+export const BAND_COLUMN_GAP = 2;
 
 export const SURFACES = {
   TERMINAL: "terminal",

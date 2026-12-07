@@ -6,12 +6,16 @@ import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../../constants/cache.constan
 import { CACHE_LIFETIMES } from "../../../constants/price.constants";
 import { COMPACT_INSTRUCTIONS, COMPACT_KINDS } from "../../../constants/compact.constants";
 import {
+  ACCENT_COLOR,
   COMPACT_NOW_LABEL,
+  COMPACT_THEN_SEND_LABEL,
   DETAILS_LABEL,
   DETAILS_PANE_ID,
   DETAILS_PANE_TITLE,
   LEVEL_COLORS,
   LEVELS,
+  QUIET_COLOR,
+  SEND_AS_IS_LABEL,
   SETTLE_MS,
   TERMINAL_BAR_TRACK,
   TERMINAL_LEVEL_COLORS,
@@ -20,16 +24,12 @@ import {
 import { SETTINGS_KEY } from "../../../constants/store.constants";
 import { mountBand } from "../../../utils/band.test.utils";
 import { FAKE_SESSION, SUMMARY, fakeChat, sendPrompt } from "../../../utils/chat.test.utils";
-import { mountDetails } from "../../../utils/details.test.utils";
+import { dotAfter, mountDetails } from "../../../utils/details.test.utils";
 import type { FakeChat } from "../../../types/chat.test.types";
 import type { ModSettings } from "../../../types/state.types";
 
 const SURFACES = ["terminal", "vscode"] as const;
 const FILLED_CELLS = /^[█▏▎▍▌▋▊▉ ]{30}$/;
-const SURFACE_COLORS = [
-  ["terminal", TERMINAL_LEVEL_COLORS],
-  ["vscode", LEVEL_COLORS],
-] as const;
 const RESUMED_AT = 5000000000;
 const COMPACTED_SIZES = {
   contextTokens: 100000,
@@ -141,29 +141,48 @@ test("the editor draws the bar as an image in raw colours", async ($, on) => {
   expect(String(image?.props.source)).toContain(`width="40.00%"`);
   expect(String(image?.props.source)).toContain(`fill="${LEVEL_COLORS[LEVELS.CALM]}"`);
   expect(await band.find({ type: "Text", text: FILLED_CELLS })).toBeUndefined();
-  expect((await band.find({ type: "Text", text: "400K of 1M · 40%" }))?.props.color).toBe(LEVEL_COLORS[LEVELS.CALM]);
+  expect((await band.find({ type: "Text", text: "400K of 1M · 40%" }))?.props.color).toBeUndefined();
   await band.unmount();
 });
 
-test("every text of the band uses theme keys on the terminal and raw colours in the editor", async ($, on) => {
+test("every text of the band uses theme keys on the terminal", async ($, on) => {
   const chat = chatAt(920000);
 
   fakeChat(on, chat);
   answerMeasure(on);
+  await startChat($, "terminal");
+  await measureCache($, chat, FAKE_SESSION.now + 42 * MINUTE_MS);
 
-  for (const [surface, colors] of SURFACE_COLORS) {
-    await startChat($, surface);
-    await measureCache($, chat, FAKE_SESSION.now + 42 * MINUTE_MS);
+  const band = await mountBand($, "terminal");
+  const colors = TERMINAL_LEVEL_COLORS;
 
-    const band = await mountBand($, surface);
+  expect((await band.find({ type: "Text", text: /1h cache 42m/ }))?.props.color).toBe(colors[LEVELS.CALM]);
+  expect((await band.find({ type: "Text", text: "920K of 1M · 92%" }))?.props.color).toBe(colors[LEVELS.PAST]);
+  expect((await band.find({ type: "Text", text: "$0.18/req" }))?.props.color).toBe(colors[LEVELS.NOTE]);
+  expect((await band.find({ type: "Text", text: "Context is 92% full." }))?.props.color)
+    .toBe(colors[LEVELS.PAST]);
+  await band.unmount();
+});
 
-    expect((await band.find({ type: "Text", text: /1h cache 42m/ }))?.props.color).toBe(colors[LEVELS.CALM]);
-    expect((await band.find({ type: "Text", text: "920K of 1M · 92%" }))?.props.color).toBe(colors[LEVELS.PAST]);
-    expect((await band.find({ type: "Text", text: "$0.18/req" }))?.props.color).toBe(colors[LEVELS.NOTE]);
-    expect((await band.find({ type: "Text", text: "Context is 92% full." }))?.props.color)
-      .toBe(colors[LEVELS.PAST]);
-    await band.unmount();
-  }
+test("in the editor a level is a dot in its raw colour, and the texts keep the text colour", async ($, on) => {
+  const chat = chatAt(920000);
+
+  fakeChat(on, chat);
+  answerMeasure(on);
+  await startChat($, "vscode");
+  await measureCache($, chat, FAKE_SESSION.now + 42 * MINUTE_MS);
+
+  const band = await mountBand($, "vscode");
+  const texts = await band.findAll({ type: "Text" });
+
+  expect((await band.find({ type: "Text", text: /1h cache 42m/ }))?.props.color).toBeUndefined();
+  expect(dotAfter(texts, "1h cache 42m")?.props.color).toBe(LEVEL_COLORS[LEVELS.CALM]);
+  expect((await band.find({ type: "Text", text: "920K of 1M · 92%" }))?.props.color).toBeUndefined();
+  expect((await band.find({ type: "Text", text: "$0.18/req" }))?.props.color).toBeUndefined();
+  expect(dotAfter(texts, "$0.18/req")).toBeNull();
+  expect((await band.find({ type: "Text", text: "Context is 92% full." }))?.props.color).toBeUndefined();
+  expect(dotAfter(texts, "Context is 92% full.")?.props.color).toBe(LEVEL_COLORS[LEVELS.PAST]);
+  await band.unmount();
 });
 
 test("the cache part is drawn from the engine's cache reading", async ($, on) => {
@@ -480,7 +499,7 @@ test("kept sizes of a wrong shape give no budget part", async ($, on) => {
   await band.unmount();
 });
 
-test("\"▸ Details\" opens the details pane on both surfaces", async ($, on) => {
+test("\"Details\" opens the details pane on both surfaces", async ($, on) => {
   const opened: string[] = [];
 
   fakeChat(on, chatAt(400000));
@@ -505,7 +524,7 @@ test("\"▸ Details\" opens the details pane on both surfaces", async ($, on) =>
   ]);
 });
 
-test("on the terminal \"▸ Details\" keeps its label as its key and takes the keyboard", async ($, on) => {
+test("on the terminal \"Details\" keeps its label as its key and takes the keyboard", async ($, on) => {
   fakeChat(on, chatAt(400000));
   await startChat($, "terminal");
 
@@ -517,7 +536,7 @@ test("on the terminal \"▸ Details\" keeps its label as its key and takes the k
   await band.unmount();
 });
 
-test("\"▸ Details\" opens the pane with the switch the store holds, after another chat turned it on", async (
+test("\"Details\" opens the pane with the switch the store holds, after another chat turned it on", async (
   $,
   on,
 ) => {
@@ -573,7 +592,7 @@ test("while the one-time question is shown, the band draws the notice and three 
       size: "caption",
       color: surface === "terminal"
         ? TERMINAL_LEVEL_COLORS[LEVELS.NOTE]
-        : LEVEL_COLORS[LEVELS.NOTE],
+        : QUIET_COLOR,
     });
     expect(notice?.props.weight).toBeUndefined();
     expect(notice?.props.wrap).toBeUndefined();
@@ -643,7 +662,7 @@ test("\"Ask me each time\" in the band saves the mode for all chats and hides th
   await answered.unmount();
 });
 
-test("on the terminal \"▸ Details\" keeps the keyboard while the question is shown", async ($, on) => {
+test("on the terminal \"Details\" keeps the keyboard while the question is shown", async ($, on) => {
   fakeChat(on, askingChat());
   await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
 
@@ -652,5 +671,139 @@ test("on the terminal \"▸ Details\" keeps the keyboard while the question is s
 
   expect(buttons[0]?.key).toBe(DETAILS_LABEL);
   expect(buttons.map((button) => button.key)).toEqual([DETAILS_LABEL, ...MODE_LABELS_IN_ORDER]);
+  await band.unmount();
+});
+
+const budgetChat = (carriedDollars: number): FakeChat => ({
+  ...chatAt(400000),
+  keptBefore: {
+    compactedSizes: COMPACTED_SIZES,
+    carriedDollars,
+  },
+});
+
+const isMainOn = (surface: RenderSurface, props: Record<string, unknown>): boolean => {
+  return surface === "terminal"
+    ? props.variant === "primary"
+    : props.dimColor !== true;
+};
+
+test("\"Compact now\" is a main button and \"Details\" a quiet one, on both surfaces", async ($, on) => {
+  fakeChat(on, budgetChat(2.52));
+
+  for (const surface of SURFACES) {
+    await $.session.start({ cwd: "/", surface, isInteractive: true });
+
+    const band = await mountBand($, surface);
+    const compact = await band.find({ type: "Button", key: COMPACT_NOW_LABEL });
+    const details = await band.find({ type: "Button", key: DETAILS_LABEL });
+
+    expect(compact?.text).toBe("Compact now");
+    expect(isMainOn(surface, compact?.props ?? {})).toBe(true);
+    expect(details?.text).toBe("Details");
+    expect(isMainOn(surface, details?.props ?? {})).toBe(false);
+    await band.unmount();
+  }
+});
+
+test("\"Compact, then send\" is a main button and \"Send as it is\" a quiet one, on both surfaces", async ($, on) => {
+  const chat = chatAt(400000);
+
+  fakeChat(on, chat);
+
+  for (const surface of SURFACES) {
+    await $.session.start({ cwd: "/", surface, isInteractive: true });
+    chat.keptBefore.checkStatus = "asking";
+
+    const band = await mountBand($, surface);
+    const compactFirst = await band.find({ type: "Button", key: COMPACT_THEN_SEND_LABEL });
+    const sendAsIs = await band.find({ type: "Button", key: SEND_AS_IS_LABEL });
+
+    expect(isMainOn(surface, compactFirst?.props ?? {})).toBe(true);
+    expect(isMainOn(surface, sendAsIs?.props ?? {})).toBe(false);
+    await band.unmount();
+  }
+});
+
+test("no text of the band holds a separator, and the band draws no image but its bar", async ($, on) => {
+  const chat = chatAt(920000);
+
+  fakeChat(on, chat);
+  answerMeasure(on);
+
+  for (const surface of SURFACES) {
+    await startChat($, surface);
+    await measureCache($, chat, FAKE_SESSION.now + 42 * MINUTE_MS);
+
+    const band = await mountBand($, surface);
+    const images = await band.findAll({ type: "Svg" });
+
+    expect(await band.find({ type: "Text", text: "│" })).toBeUndefined();
+    expect(images.map((image) => image.props.alt)).toEqual(surface === "terminal"
+      ? []
+      : ["Context 920K of 1M · 92%"]);
+    await band.unmount();
+  }
+});
+
+test("on the terminal the band sits in a round border in the accent colour, and in the editor it has none", async (
+  $,
+  on,
+) => {
+  fakeChat(on, chatAt(400000));
+
+  for (const surface of SURFACES) {
+    await startChat($, surface);
+
+    const band = await mountBand($, surface);
+    const root = await band.find({ type: "Box" });
+
+    if (surface === "terminal") {
+      expect(root?.props).toMatchObject({
+        borderStyle: "round",
+        borderColor: ACCENT_COLOR,
+        paddingX: 1,
+      });
+    } else {
+      expect(root?.props.borderStyle).toBeUndefined();
+    }
+
+    await band.unmount();
+  }
+});
+
+test("in the editor a calm, a near and a past budget line each have their dot, and a neutral one has none", async (
+  $,
+  on,
+) => {
+  const chat = budgetChat(0.6);
+
+  fakeChat(on, chat);
+
+  for (const [carriedDollars, text, level] of [
+    [0.6, "18 requests left", LEVELS.CALM],
+    [1.2, "8 requests left", LEVELS.NEAR],
+    [2.52, "overspent $0.84", LEVELS.PAST],
+  ] as const) {
+    chat.keptBefore.carriedDollars = carriedDollars;
+    await $.session.start({ cwd: "/", surface: "vscode", isInteractive: true });
+
+    const band = await mountBand($, "vscode");
+    const texts = await band.findAll({ type: "Text" });
+
+    expect((await band.find({ type: "Text", text }))?.props.color).toBeUndefined();
+    expect(dotAfter(texts, text)?.props.color).toBe(LEVEL_COLORS[level]);
+    expect(dotAfter(texts, "$0.08/req")).toBeNull();
+    await band.unmount();
+  }
+});
+
+test("on the terminal no text of the band is inactive", async ($, on) => {
+  fakeChat(on, budgetChat(2.52));
+  await startChat($, "terminal");
+
+  const band = await mountBand($, "terminal");
+
+  expect((await band.findAll({ type: "Text" })).filter((text) => text.props.color === QUIET_COLOR)).toEqual([]);
   await band.unmount();
 });

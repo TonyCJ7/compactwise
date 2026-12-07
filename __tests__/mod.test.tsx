@@ -2,10 +2,18 @@ import { expect, test } from "claude-code/testing";
 import type { RenderSurface } from "claude-code";
 
 import { CHECK_STATUSES, DROP_REASONS } from "../constants/check.constants";
+import { CHART_HEADING } from "../constants/chart.constants";
 import { AUTO_COMPACT_MODES } from "../constants/store.constants";
-import { AUTO_COMPACT_NOTICE, DETAILS_LABEL, DETAILS_PANE_ID, MODE_LABELS } from "../constants/view.constants";
+import {
+  AUTO_COMPACT_NOTICE,
+  DETAILS_LABEL,
+  DETAILS_PANE_ID,
+  MODE_LABELS,
+  NO_PROMPTS_TEXT,
+} from "../constants/view.constants";
 import { mountBand } from "../utils/band.test.utils";
-import { SUMMARY, fakeChat, keptTrackingOf, sendPrompt, startSession } from "../utils/chat.test.utils";
+import { costChartAlt, readCostChart } from "../utils/chart.utils";
+import { SUMMARY, fakeChat, keptPromptsOf, keptTrackingOf, sendPrompt, startSession } from "../utils/chat.test.utils";
 import { mountDetails } from "../utils/details.test.utils";
 import { toCompactedSizes, toPrompts } from "../utils/kept.utils";
 import { expectDollars } from "../utils/money.test.utils";
@@ -96,7 +104,7 @@ test("a chat that restarts brings back its prompt list and its sizes, and counts
   expectDollars(prompts[1]?.parts?.cacheRead ?? Number.NaN, 0.08);
 });
 
-test("\"▸ Details\" opens the pane, which lists the finished prompts with their cost", async ($, on) => {
+test("\"Details\" opens the pane, which lists the finished prompts with their cost", async ($, on) => {
   const chat: FakeChat = {
     model: MODEL,
     tokens: 400000,
@@ -132,6 +140,73 @@ test("\"▸ Details\" opens the pane, which lists the finished prompts with thei
 
 const SURFACES: RenderSurface[] = ["terminal", "vscode"];
 const SAVED_LABEL = "Saved by compacting";
+const CHART_SHAPES = /<(rect|path) /g;
+
+SURFACES.forEach((surface) => {
+  test(`on ${surface}, the graph has a column per prompt, adds up to the list, and goes with a compact`, async (
+    $,
+    on,
+  ) => {
+    const chat: FakeChat = {
+      model: MODEL,
+      tokens: 400000,
+      writtenTokens: 50000,
+      keptBefore: {},
+      kept: {},
+    };
+
+    fakeChat(on, chat);
+    await startSession($, surface);
+    await sendPrompt($, "one", "Rename the parser's entry point", 2);
+    await sendPrompt($, "two", "Now update the README");
+
+    const prompts = keptPromptsOf(chat);
+    const chart = readCostChart(prompts);
+
+    expect(prompts).toHaveLength(2);
+    expect(chart?.columns).toHaveLength(2);
+
+    chart?.columns.forEach((column, index) => {
+      const partsTotal = column.segments.reduce((sum, segment) => sum + segment.dollars, 0);
+
+      expect(column.segments.length).toBeGreaterThan(1);
+      expectDollars(partsTotal, prompts[index]?.dollars ?? Number.NaN);
+    });
+
+    const pane = await mountDetails($, surface);
+    const texts = (await pane.findAll({ type: "Text" })).map((text) => text.text);
+    const images = await pane.findAll({ type: "Svg" });
+    const graphs = images.filter((image) => String(image.props.alt).startsWith(CHART_HEADING));
+
+    expect(texts).toContain(`since the last compact · ${chart?.total}`);
+
+    if (surface === "terminal") {
+      expect(images).toEqual([]);
+      expect(texts).toContain(" 1 ");
+      expect(texts).toContain(" 2 ");
+      expect(texts).not.toContain(" 3 ");
+    } else {
+      expect(graphs).toHaveLength(1);
+      expect(graphs[0]?.props.alt).toBe(chart === null ? "" : costChartAlt(chart));
+      expect(String(graphs[0]?.props.source).match(CHART_SHAPES)).toHaveLength(
+        (chart?.columns ?? []).reduce((sum, column) => sum + column.segments.length, 0),
+      );
+    }
+
+    await pane.unmount();
+    await $.session.compact({ trigger: "manual", messages: SUMMARY });
+
+    const emptied = await mountDetails($, surface);
+    const emptiedTexts = (await emptied.findAll({ type: "Text" })).map((text) => text.text);
+    const emptiedImages = await emptied.findAll({ type: "Svg" });
+
+    expect(keptPromptsOf(chat)).toEqual([]);
+    expect(emptiedTexts).toContain(NO_PROMPTS_TEXT);
+    expect(emptiedTexts).not.toContain(CHART_HEADING);
+    expect(emptiedImages.filter((image) => String(image.props.alt).startsWith(CHART_HEADING))).toEqual([]);
+    await emptied.unmount();
+  });
+});
 
 SURFACES.forEach((surface) => {
   test(`on ${surface}, a chat past its budget asks once, then compacts for a new task and sends it once`, async (

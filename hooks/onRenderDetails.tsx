@@ -4,6 +4,7 @@ import { DETAILS_ACTIONS, DETAILS_PANE_ID, MODE_BY_ACTION } from "../constants/v
 import { DetailsPane } from "../containers/DetailsPane";
 import { readSettingState } from "../state/setting.state";
 import type { DetailsAction } from "../types/view.types";
+import { compactNow } from "../utils/compact.utils";
 import { changeSettings } from "../utils/setting.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
 import { readDetailsView } from "../utils/view.utils";
@@ -14,6 +15,12 @@ async function runDetailsAction($: EngineInterface, action: DetailsAction): Prom
       const { settings } = await readSettingState($);
 
       await changeSettings($, { isIdleCompactOn: !settings.isIdleCompactOn });
+
+      return;
+    }
+
+    case DETAILS_ACTIONS.COMPACT_NOW: {
+      await compactNow($);
 
       return;
     }

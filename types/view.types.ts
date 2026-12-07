@@ -1,5 +1,6 @@
-import type { Color } from "claude-code";
+import type { Color, TextProps } from "claude-code";
 
+import type { CostChart } from "./chart.types";
 import type { MapToUnion } from "./common.types";
 import type { CacheReading, MayBeNull, ModelPrice } from "./state.types";
 import type {
@@ -20,6 +21,7 @@ export type ModeAction = MapToUnion<typeof MODE_ACTIONS>;
 export type BandButton = {
   action: BandAction;
   label: string;
+  isMain: boolean;
 };
 
 export type BandQuestion = {
@@ -50,11 +52,18 @@ export type BandView = {
 
 export type DetailsRowLabel = MapToUnion<typeof DETAILS_ROW_LABELS>;
 
+export type CardText = {
+  figure: string;
+  unit: string;
+  detail: string;
+};
+
 export type DetailsRow = {
   label: DetailsRowLabel;
   text: string;
   level: Level;
   share?: number;
+  card: CardText;
 };
 
 export type TrackingRowLabel = MapToUnion<typeof TRACKING_ROW_LABELS>;
@@ -74,24 +83,36 @@ export type PromptRow = {
 
 export type DetailsAction = MapToUnion<typeof DETAILS_ACTIONS>;
 
+export type PaneButton = {
+  action: DetailsAction;
+  label: string;
+  isMain: boolean;
+};
+
 export type SettingOption = {
   value: DetailsAction;
   label: string;
   mark: string;
+  hotkey: string;
 };
 
 export type SettingView = {
   label: string;
   options: SettingOption[];
+  chosen: MayBeNull<DetailsAction>;
 };
 
 export type DetailsView = {
   heading: string;
   rows: DetailsRow[];
+  compact: MayBeNull<PaneButton>;
+  chart: MayBeNull<CostChart>;
   prompts: PromptRow[];
   tracking: TrackingRow[];
   settings: SettingView[];
 };
+
+export type QuietText = Pick<TextProps, "dimColor" | "color">;
 
 export type CacheNoticeInput = {
   cache: MayBeNull<CacheReading>;

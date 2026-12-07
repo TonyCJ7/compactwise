@@ -56,7 +56,9 @@ built and tested on Claude Code 2.1.337.
 One row above the prompt:
 
 ```
-● 1h cache 42m │ ▓▓▓▓░░░░░░ 400K of 1M · 40% │ $0.08/req │ 18 requests left │ ▸ Details
+╭───────────────────────────────────────────────────────────────────────────────────────╮
+│ ● 1h cache 42m  ▓▓▓▓░░░░░░ 400K of 1M · 40%  $0.08/req  18 requests left  [ Details ] │
+╰───────────────────────────────────────────────────────────────────────────────────────╯
 ```
 
 | Part | Example | Meaning |
@@ -65,7 +67,11 @@ One row above the prompt:
 | Bar and figure | `400K of 1M · 40%` | Tokens in the context, the size of the window, and the share used. |
 | Cost | `$0.08/req` | What one request costs now, for the tokens read from the cache. |
 | Budget | `18 requests left` | How many more requests the chat can make before carrying its old messages has cost as much as a compact. |
-| Details | `▸ Details` | Opens the details pane. |
+| Details | `[ Details ]` | Opens the details pane. |
+
+The sample is the terminal, where the band sits in a rounded border. In the editor the band has the editor's own frame,
+the bar is a picture and "Details" is a button. On the terminal a text takes the colour of its level. In the editor the
+text keeps the text colour, and a dot of the level's colour stands before it.
 
 ### The budget
 
@@ -84,10 +90,11 @@ The budget is left out when the model has no known price, and when the chat is n
 ### Compact now
 
 When no request is left, a second row reads, for example, `overspent $0.84`, with a "Compact now" button. When the
-budget is still above $0 but pays for less than one more request, the row reads `0 requests left` in red instead, and
-the button shows all the same. The button is hidden while Claude is working. Pressing it compacts the chat and asks
-the summary to keep the details of the work in progress. While the compact runs, the budget reads "Compacting…".
-When the compact is skipped or fails, a short message says why, for example "Compact failed: Claude is still working."
+budget is still above $0 but pays for less than one more request, the row reads `0 requests left`, marked red,
+instead, and the button shows all the same. The button is hidden while Claude is working. Pressing it compacts the
+chat and asks the summary to keep the details of the work in progress. While the compact runs, the budget reads
+"Compacting…". When the compact is skipped or fails, a short message says why, for example "Compact failed: Claude is
+still working."
 
 A `~` in front of a figure means it is an estimate:
 
@@ -116,10 +123,21 @@ The band is not drawn until Claude Code has told the mod the size of the window.
 
 ## The details pane
 
-"▸ Details" opens a pane with the figures behind the band:
+"Details" opens a pane with the figures behind the band. From top to bottom it holds:
+
+- The name Compactwise, with the model and the cache lifetime beside it.
+- Four cards: Cache, Context, Now and Budget. In the editor two cards sit side by side. On the terminal they are four
+  rows.
+- A "Compact now" button.
+- The cost graph.
+- The list of prompts.
+- The tracking lines.
+- The two settings, Auto compact and Idle compact.
+
+On the terminal the cards, the list and the tracking lines read like this:
 
 ```
-Compactwise   fable-5-2 · 1h cache
+◉ Compactwise   fable-5-2 · 1h cache
 
 Cache    ● warm, expires in 42 min · rebuild if cold $6.40
 Context  ▓▓▓▓░░░░░░ 400K of 1M · 40%
@@ -133,9 +151,6 @@ Prompts since the last compact            requests     cost
 Saved by compacting   $2.10 this chat · 2 compactions
 Checks                12 · typical wait 1.4 s · $0.11
                       estimate off by 3 requests on average
-
-Auto compact   ( ) Off   (•) Ask me each time   ( ) Compact automatically
-Idle compact   [ ] Compact 2 minutes before the cache expires
 ```
 
 - Cache: whether the prompt cache is warm, when it expires, and what the next request costs to write the whole
@@ -154,6 +169,29 @@ Idle compact   [ ] Compact 2 minutes before the cache expires
   what the two model calls of the checks cost together. It is left out until a prompt has been checked.
 - estimate off by: once a checked prompt whose requests were estimated has finished, how many requests the estimate
   missed by, on average. No estimate is made once the budget is used up, so the line can stay away.
+- Compact now: compacts the chat, as the band's button does. It is hidden while Claude is working, while a compact
+  runs, and while a prompt is being checked. It is highlighted once no request is left in the budget. It has no key
+  of its own, so that a letter typed while the pane has the focus cannot start a compact.
+- Cost graph: one column for each of the newest 16 prompts since the last compact, with the number of the prompt under
+  it. Each column is stacked from four colours, and each colour is a part of what the prompt cost:
+
+  | Colour | Part | What it is |
+  |---|---|---|
+  | Orange | cache read | Reading the old messages from the prompt cache. |
+  | Blue | cache write | Writing messages to the prompt cache. |
+  | Gold | output | What Claude wrote. |
+  | Purple | new input | The input that was not read from the cache. |
+
+  Beside the heading is the cost of all the prompts the mod has kept. That is every prompt since the last compact,
+  or the newest 50 once the list is full, and the heading then says "over the newest 50 prompts".
+  Under the graph, a legend gives each part's share of the cost of all the prompts that are split this way. A prompt
+  saved by an earlier version of the mod has only a total, so its column is grey and is labelled "not split". The
+  height of the columns follows the dearest prompt shown. In the editor the graph is a picture. It has no hover, so
+  read the figures in the prompt list under it. On the terminal the graph is drawn with coloured block characters.
+- Keys on the terminal: while the pane has the focus, `1`, `2` and `3` choose Auto compact "Off", "Ask me each time"
+  and "Compact automatically", and `i` turns Idle compact on or off. "Compact now" is pressed with a click, or with
+  Enter once the focus is on it. The chosen Auto compact option is the highlighted one. The Idle compact row reads
+  `[x]` when it is on and `[ ]` when it is off. In the editor you use the buttons and the dropdown.
 
 The mod counts what a compact saves until the next compact of any kind: its own, Claude Code's own, or one you typed.
 Then it stops, because the chat is no longer the one it was counting for. Every figure here is an estimate at list
@@ -183,7 +221,8 @@ A prompt you type is not lost while the mod works on an earlier one:
   compact.
 
 Until you press one, the mod acts as "Off". The choice is saved for all your chats. Change it in the "Auto compact" row
-of the details pane, where the chosen one is marked `(•)`. When it cannot be saved, a short message says so and the row
+of the details pane: a dropdown in the editor, and the keys `1`, `2` and `3` on the terminal. Until you choose, the
+dropdown reads "Not chosen". When it cannot be saved, a short message says so and the row
 stays as it was.
 
 ## Idle compact

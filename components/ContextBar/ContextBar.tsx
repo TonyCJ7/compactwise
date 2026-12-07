@@ -24,6 +24,7 @@ type ContextBarProps = {
   share: number;
   level: Level;
   figure: string;
+  isFigureShown?: boolean;
 };
 
 const PARTS_PER_CELL = TERMINAL_BAR_PART_CELLS.length;
@@ -53,7 +54,15 @@ const barImage = (share: number, level: Level): string => {
   ].join("");
 };
 
-export const ContextBar = ({ elements, surface, colors, share, level, figure }: ContextBarProps): RenderElement => {
+export const ContextBar = ({
+  elements,
+  surface,
+  colors,
+  share,
+  level,
+  figure,
+  isFigureShown = true,
+}: ContextBarProps): RenderElement => {
   const { Box, Text } = elements;
 
   // The terminal's table also holds `Svg` at run time (the engine completes every table), so the surface decides;
@@ -66,9 +75,13 @@ export const ContextBar = ({ elements, surface, colors, share, level, figure }: 
         <Box flexGrow={1} width={BAR_BASE_COLUMNS} overflow="hidden">
           <Svg source={barImage(share, level)} alt={`Context ${figure}`} height={BAR_HEIGHT_PX} />
         </Box>
-        <Text size="caption" tabular weight="bold" color={colors[level]}>
-          {figure}
-        </Text>
+        {isFigureShown
+          ? (
+            <Text size="caption" tabular weight="bold">
+              {figure}
+            </Text>
+          )
+          : null}
       </Box>
     );
   }
@@ -78,9 +91,13 @@ export const ContextBar = ({ elements, surface, colors, share, level, figure }: 
       <Text color={colors[level]} backgroundColor={TERMINAL_BAR_TRACK}>
         {barCells(share)}
       </Text>
-      <Text weight="bold" color={colors[level]}>
-        {figure}
-      </Text>
+      {isFigureShown
+        ? (
+          <Text weight="bold" color={colors[level]}>
+            {figure}
+          </Text>
+        )
+        : null}
     </Box>
   );
 };

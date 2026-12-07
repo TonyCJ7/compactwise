@@ -179,3 +179,11 @@ export const compactToastOf = ({ status, reason }: CompactOutcome): MayBeNull<st
 
   return `${COMPACT_TOAST_PREFIXES[status]}${sentence}`;
 };
+
+export async function compactNow($: EngineInterface): Promise<void> {
+  const toast = compactToastOf(await runModCompact($, COMPACT_KINDS.NOW));
+
+  if (toast !== null) {
+    $.ui.toast(toast);
+  }
+}

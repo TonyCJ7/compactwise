@@ -13,6 +13,7 @@ import {
   NO_PROMPT_TEXT,
 } from "../../constants/view.constants";
 import type { Snapshot } from "../../types/snapshot.types";
+import type { DetailsAction } from "../../types/view.types";
 import type {
   AutoCompactMode,
   AutoCompactReading,
@@ -21,8 +22,10 @@ import type {
   CheckRecord,
   ContextReading,
   MayBeNull,
+  PromptRecord,
   Tracking,
 } from "../../types/state.types";
+import { readCostChart } from "../chart.utils";
 import { snapshotAt } from "../snapshot.test.utils";
 import { readBandView, readDetailsView } from "../view.utils";
 
@@ -46,6 +49,7 @@ const LARGE_PROMPT_SIZE_20 = [20, 20, 20, 20, 20];
 const COMPACT_NOW_BUTTON = {
   action: BAND_ACTIONS.COMPACT_NOW,
   label: COMPACT_NOW_LABEL,
+  isMain: true,
 };
 
 const chatAt = (tokens: number, change: Partial<Snapshot> = {}): Snapshot => {
@@ -466,22 +470,42 @@ test("the details view gives the heading and the four rows with the test figures
       label: "Cache",
       text: "● warm, expires in 42 min · rebuild if cold $6.40",
       level: LEVELS.CALM,
+      card: {
+        figure: "warm",
+        unit: "",
+        detail: "expires in 42 min · rebuild if cold $6.40",
+      },
     },
     {
       label: "Context",
       text: "400K of 1M · 40%",
       level: LEVELS.CALM,
       share: 0.4,
+      card: {
+        figure: "40%",
+        unit: "",
+        detail: "400K of 1M",
+      },
     },
     {
       label: "Now",
       text: "$0.08 per request → $0.02 after a compact",
       level: LEVELS.NOTE,
+      card: {
+        figure: "$0.08",
+        unit: "per request",
+        detail: "→ $0.02 after a compact",
+      },
     },
     {
       label: "Budget",
       text: "18 requests left · a compact costs $1.68 · carried so far $0.60",
       level: LEVELS.CALM,
+      card: {
+        figure: "18",
+        unit: "requests left",
+        detail: "a compact costs $1.68 · carried so far $0.60",
+      },
     },
   ]);
 });
@@ -493,11 +517,21 @@ test("the Budget row starts with the band's own budget text and takes the band's
     label: "Budget",
     text: "overspent $0.84 · a compact costs $1.68 · carried so far $2.52",
     level: LEVELS.PAST,
+    card: {
+      figure: "$0.84",
+      unit: "overspent",
+      detail: "a compact costs $1.68 · carried so far $2.52",
+    },
   });
   expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.65 }))).toEqual({
     label: "Budget",
     text: "0 requests left · a compact costs $1.68 · carried so far $1.65",
     level: LEVELS.PAST,
+    card: {
+      figure: "0",
+      unit: "requests left",
+      detail: "a compact costs $1.68 · carried so far $1.65",
+    },
   });
   expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, {
     carriedDollars: 0.6,
@@ -513,6 +547,11 @@ test("the Budget row starts with the band's own budget text and takes the band's
     label: "Budget",
     text: COMPACTING_TEXT,
     level: LEVELS.NOTE,
+    card: {
+      figure: "Compacting…",
+      unit: "",
+      detail: "",
+    },
   });
 });
 
@@ -553,6 +592,11 @@ test("the Cache row of an expired cache, of a cache with no expiry and of a time
     label: "Cache",
     text: "● expired · the next prompt rebuilds it for $6.40",
     level: LEVELS.PAST,
+    card: {
+      figure: "expired",
+      unit: "",
+      detail: "the next prompt rebuilds it for $6.40",
+    },
   });
   expect(cacheRowOf(chatAt(LARGE_CONTEXT, { cache: noExpiry }))?.text).toBe("● warm · rebuild if cold $6.40");
   expect(cacheRowOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(9 * MINUTE_MS) }))?.level).toBe(LEVELS.NEAR);
@@ -638,19 +682,21 @@ test("the details view gives the idle compact row, checked only while the switch
 
     return readDetailsView(chatAt(LARGE_CONTEXT, { settings })).settings[1];
   };
-  const rowOf = (mark: string) => ({
+  const rowOf = (mark: string, chosen: MayBeNull<DetailsAction>) => ({
     label: "Idle compact",
     options: [
       {
         value: DETAILS_ACTIONS.TOGGLE_IDLE,
         label: "Compact 2 minutes before the cache expires",
         mark,
+        hotkey: "i",
       },
     ],
+    chosen,
   });
 
-  expect(idleRowOf(false)).toEqual(rowOf("[ ]"));
-  expect(idleRowOf(true)).toEqual(rowOf("[x]"));
+  expect(idleRowOf(false)).toEqual(rowOf("[ ]", null));
+  expect(idleRowOf(true)).toEqual(rowOf("[x]", DETAILS_ACTIONS.TOGGLE_IDLE));
 });
 
 test("the details view gives the auto compact row first, with the stored mode chosen and none before a choice", () => {
@@ -671,18 +717,22 @@ test("the details view gives the auto compact row first, with the stored mode ch
         value: DETAILS_ACTIONS.MODE_OFF,
         label: "Off",
         mark: "( )",
+        hotkey: "1",
       },
       {
         value: DETAILS_ACTIONS.MODE_ASK,
         label: "Ask me each time",
         mark: "( )",
+        hotkey: "2",
       },
       {
         value: DETAILS_ACTIONS.MODE_AUTO,
         label: "Compact automatically",
         mark: "( )",
+        hotkey: "3",
       },
     ],
+    chosen: null,
   });
   expect(marksOf(null)).toEqual(["( )", "( )", "( )"]);
   expect(marksOf(AUTO_COMPACT_MODES.OFF)).toEqual(["(•)", "( )", "( )"]);
@@ -702,14 +752,17 @@ test("the band asks the one-time question while it is shown and no mode is store
       {
         action: BAND_ACTIONS.MODE_OFF,
         label: "Off",
+        isMain: false,
       },
       {
         action: BAND_ACTIONS.MODE_ASK,
         label: "Ask me each time",
+        isMain: false,
       },
       {
         action: BAND_ACTIONS.MODE_AUTO,
         label: "Compact automatically",
+        isMain: false,
       },
     ],
   });
@@ -766,10 +819,12 @@ test("while the band asks it offers to compact then send, or to send as it is, a
       {
         action: BAND_ACTIONS.COMPACT_THEN_SEND,
         label: "Compact, then send",
+        isMain: true,
       },
       {
         action: BAND_ACTIONS.SEND_AS_IS,
         label: "Send as it is",
+        isMain: false,
       },
     ],
   });
@@ -898,4 +953,223 @@ test("a check count with no kept check leaves the typical wait out, and an error
     ],
     checkCount: 1,
   }).at(-1)?.text).toBe("estimate off by 1 request on average");
+});
+
+const cardOf = (snapshot: Snapshot, label: string) => {
+  return readDetailsView(snapshot).rows.find((row) => row.label === label)?.card;
+};
+
+test("the Context card gives the percent, and the size with its estimate mark", () => {
+  const estimated = chatAt(LARGE_CONTEXT, {
+    context: {
+      tokens: LARGE_CONTEXT,
+      window: WINDOW,
+      isEstimated: true,
+      autoCompact: null,
+    },
+  });
+
+  expect(cardOf(chatAt(LARGE_CONTEXT), "Context")).toEqual({
+    figure: "40%",
+    unit: "",
+    detail: "400K of 1M",
+  });
+  expect(cardOf(estimated, "Context")?.detail).toBe("~400K of 1M");
+});
+
+test("the Cache card of a warm cache with a time, with no time, an expired cache, and with no price", () => {
+  const noExpiry: CacheReading = {
+    lifetime: CACHE_LIFETIMES.ONE_HOUR,
+    expiresAt: null,
+    isWarm: true,
+  };
+  const noPrice = { model: "made-up-model" };
+
+  expect(cardOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(42 * MINUTE_MS) }), "Cache")).toEqual({
+    figure: "warm",
+    unit: "",
+    detail: "expires in 42 min · rebuild if cold $6.40",
+  });
+  expect(cardOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(12 * MINUTE_MS), isCacheMeasured: false }), "Cache")
+    ?.detail).toBe("expires in ~12 min · rebuild if cold $6.40");
+  expect(cardOf(chatAt(LARGE_CONTEXT, { cache: noExpiry }), "Cache")).toEqual({
+    figure: "warm",
+    unit: "",
+    detail: "rebuild if cold $6.40",
+  });
+  expect(cardOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(-MINUTE_MS) }), "Cache")).toEqual({
+    figure: "expired",
+    unit: "",
+    detail: "the next prompt rebuilds it for $6.40",
+  });
+  expect(cardOf(chatAt(LARGE_CONTEXT, { cache: noExpiry, ...noPrice }), "Cache")).toEqual({
+    figure: "warm",
+    unit: "",
+    detail: "",
+  });
+  expect(cardOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(42 * MINUTE_MS), ...noPrice }), "Cache")?.detail)
+    .toBe("expires in 42 min");
+  expect(cardOf(chatAt(LARGE_CONTEXT, { cache: cacheEndingIn(-MINUTE_MS), ...noPrice }), "Cache")).toEqual({
+    figure: "expired",
+    unit: "",
+    detail: "",
+  });
+});
+
+test("the Now card has no detail when a compact would not lower the price", () => {
+  expect(cardOf(budgetChatAt(100000), "Now")).toEqual({
+    figure: "$0.02",
+    unit: "per request",
+    detail: "",
+  });
+  expect(cardOf(budgetChatAt(LARGE_CONTEXT), "Now")).toEqual({
+    figure: "$0.08",
+    unit: "per request",
+    detail: "→ $0.02 after a compact",
+  });
+});
+
+test("the Budget card in each state, with the plural rule of formatRequests", () => {
+  const costs = "a compact costs $1.68 · carried so far";
+
+  expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.62 }), "Budget")).toEqual({
+    figure: "1",
+    unit: "request left",
+    detail: `${costs} $1.62`,
+  });
+  expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 0.6 }), "Budget")).toEqual({
+    figure: "18",
+    unit: "requests left",
+    detail: `${costs} $0.60`,
+  });
+  expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 2.52 }), "Budget")).toEqual({
+    figure: "$0.84",
+    unit: "overspent",
+    detail: `${costs} $2.52`,
+  });
+  expect(cardOf(budgetChatAt(100000, { carriedDollars: 0.6 }), "Budget")).toEqual({
+    figure: "$1.62",
+    unit: "a compact costs",
+    detail: "carried so far $0.60",
+  });
+  expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 2.52, isCompacting: true }), "Budget")).toEqual({
+    figure: "Compacting…",
+    unit: "",
+    detail: "",
+  });
+});
+
+const compactButtonOf = (change: Partial<Snapshot>) => readDetailsView(budgetChatAt(LARGE_CONTEXT, change)).compact;
+
+test("the pane offers the compact with no key, and marks it the main action only when the budget is used up", () => {
+  expect(compactButtonOf({ carriedDollars: 0.6 })).toEqual({
+    action: DETAILS_ACTIONS.COMPACT_NOW,
+    label: "Compact now",
+    isMain: false,
+  });
+  expect(compactButtonOf({ carriedDollars: 1.65 })).toEqual({
+    action: DETAILS_ACTIONS.COMPACT_NOW,
+    label: "Compact now",
+    isMain: true,
+  });
+});
+
+test("the pane offers no compact while a turn or a compact runs, or while the check is not idle", () => {
+  expect(compactButtonOf({ isTurnRunning: true })).toBeNull();
+  expect(compactButtonOf({ isCompacting: true })).toBeNull();
+  expect(compactButtonOf({ checkStatus: CHECK_STATUSES.CHECKING })).toBeNull();
+  expect(compactButtonOf({ checkStatus: CHECK_STATUSES.ASKING })).toBeNull();
+  expect(compactButtonOf({ checkStatus: CHECK_STATUSES.COMPACTING })).toBeNull();
+});
+
+test("the pane offers no compact while the window is unknown", () => {
+  const unknownWindow = chatAt(LARGE_CONTEXT, {
+    context: {
+      tokens: LARGE_CONTEXT,
+      window: 0,
+      isEstimated: false,
+      autoCompact: null,
+    },
+  });
+
+  expect(readDetailsView(unknownWindow).compact).toBeNull();
+});
+
+test("while the window is unknown the chart is still drawn from the prompt log", () => {
+  const promptLog: PromptRecord[] = [
+    {
+      text: "set up the price table for the new models",
+      requests: 6,
+      dollars: 0.43,
+      parts: null,
+    },
+  ];
+  const unknownWindow = chatAt(LARGE_CONTEXT, {
+    promptLog,
+    context: {
+      tokens: LARGE_CONTEXT,
+      window: 0,
+      isEstimated: false,
+      autoCompact: null,
+    },
+  });
+
+  expect(readDetailsView(unknownWindow).chart).toEqual(readCostChart(promptLog));
+  expect(readDetailsView(unknownWindow).chart).not.toBeNull();
+});
+
+test("the chart is null with no prompt, and the sample prompts give the chart of the prompt log", () => {
+  const promptLog: PromptRecord[] = [
+    {
+      text: "set up the price table for the new models",
+      requests: 6,
+      dollars: 0.43,
+      parts: {
+        cacheRead: 0.22,
+        cacheWrite: 0.09,
+        output: 0.11,
+        input: 0.01,
+      },
+    },
+    {
+      text: "why does the idle test fail on the second run",
+      requests: 4,
+      dollars: 0.3,
+      parts: {
+        cacheRead: 0.19,
+        cacheWrite: 0.04,
+        output: 0.06,
+        input: 0.01,
+      },
+    },
+  ];
+  const chart = readDetailsView(chatAt(LARGE_CONTEXT, { promptLog })).chart;
+
+  expect(readDetailsView(chatAt(LARGE_CONTEXT)).chart).toBeNull();
+  expect(chart).not.toBeNull();
+  expect(chart).toEqual(readCostChart(promptLog));
+  expect(chart?.total).toBe("$0.73");
+});
+
+test("each setting option carries its key, and the idle switch carries the i key", () => {
+  const [modeRow, idleRow] = readDetailsView(chatAt(LARGE_CONTEXT)).settings;
+
+  expect(modeRow?.options.map((option) => option.hotkey)).toEqual(["1", "2", "3"]);
+  expect(idleRow?.options.map((option) => option.hotkey)).toEqual(["i"]);
+});
+
+test("the chosen setting is the saved mode's action, or none before a choice", () => {
+  const chosenOf = (mode: MayBeNull<AutoCompactMode>) => {
+    const settings = {
+      mode,
+      isIdleCompactOn: false,
+    };
+
+    return readDetailsView(chatAt(LARGE_CONTEXT, { settings })).settings[0]?.chosen;
+  };
+
+  expect(chosenOf(null)).toBeNull();
+  expect(chosenOf(AUTO_COMPACT_MODES.OFF)).toBe(DETAILS_ACTIONS.MODE_OFF);
+  expect(chosenOf(AUTO_COMPACT_MODES.ASK)).toBe(DETAILS_ACTIONS.MODE_ASK);
+  expect(chosenOf(AUTO_COMPACT_MODES.AUTO)).toBe(DETAILS_ACTIONS.MODE_AUTO);
 });

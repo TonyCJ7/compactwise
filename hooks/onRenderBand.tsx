@@ -1,12 +1,11 @@
 import type { EngineInterface, On } from "claude-code";
 
 import { CHECK_STATUSES } from "../constants/check.constants";
-import { COMPACT_KINDS } from "../constants/compact.constants";
 import { BAND_ACTIONS, DETAILS_PANE_ID, DETAILS_PANE_TITLE, MODE_BY_ACTION } from "../constants/view.constants";
 import { Band } from "../containers/Band";
 import { claimCheckStatus } from "../state/check.state";
 import type { BandAction } from "../types/view.types";
-import { compactToastOf, runModCompact } from "../utils/compact.utils";
+import { compactNow } from "../utils/compact.utils";
 import { compactThenSend, sendHeld } from "../utils/held.utils";
 import { changeSettings, refreshSettings } from "../utils/setting.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
@@ -27,11 +26,7 @@ async function runBandAction($: EngineInterface, action: BandAction): Promise<vo
     }
 
     case BAND_ACTIONS.COMPACT_NOW: {
-      const toast = compactToastOf(await runModCompact($, COMPACT_KINDS.NOW));
-
-      if (toast !== null) {
-        $.ui.toast(toast);
-      }
+      await compactNow($);
 
       return;
     }

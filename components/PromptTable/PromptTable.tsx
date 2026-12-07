@@ -1,10 +1,12 @@
-import type { ElementTable, RenderElement } from "claude-code";
+import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
 import { NO_PROMPTS_TEXT, PROMPTS_HEADING } from "../../constants/view.constants";
 import type { PromptRow } from "../../types/view.types";
+import { quietTextOf } from "../../utils/view.utils";
 
 type PromptTableProps = {
   elements: ElementTable;
+  surface: RenderSurface;
   prompts: PromptRow[];
 };
 
@@ -12,12 +14,13 @@ const SERIAL_COLUMNS = 3;
 const REQUESTS_COLUMNS = 8;
 const COST_COLUMNS = 11;
 
-export const PromptTable = ({ elements, prompts }: PromptTableProps): RenderElement => {
+export const PromptTable = ({ elements, surface, prompts }: PromptTableProps): RenderElement => {
   const { Box, Text } = elements;
+  const quiet = quietTextOf(surface);
 
   if (prompts.length === 0) {
     return (
-      <Text dimColor>
+      <Text {...quiet}>
         {NO_PROMPTS_TEXT}
       </Text>
     );
@@ -32,40 +35,46 @@ export const PromptTable = ({ elements, prompts }: PromptTableProps): RenderElem
           </Text>
         </Box>
         <Box width={REQUESTS_COLUMNS} flexShrink={0} justifyContent="flex-end">
-          <Text dimColor>
+          <Text {...quiet}>
             requests
           </Text>
         </Box>
         <Box width={COST_COLUMNS} flexShrink={0} justifyContent="flex-end">
-          <Text dimColor>
+          <Text {...quiet}>
             cost
           </Text>
         </Box>
       </Box>
-      {prompts.map((prompt) => (
-        <Box columnGap={2}>
-          <Box width={SERIAL_COLUMNS} flexShrink={0} justifyContent="flex-end">
-            <Text tabular dimColor>
-              {prompt.serial}
-            </Text>
+      {prompts.map((prompt) => {
+        const promptStyle = prompt.isTyped
+          ? {}
+          : quiet;
+
+        return (
+          <Box columnGap={2}>
+            <Box width={SERIAL_COLUMNS} flexShrink={0} justifyContent="flex-end">
+              <Text tabular {...quiet}>
+                {prompt.serial}
+              </Text>
+            </Box>
+            <Box flexGrow={1} minWidth={0}>
+              <Text wrap="truncate-end" {...promptStyle}>
+                {prompt.text}
+              </Text>
+            </Box>
+            <Box width={REQUESTS_COLUMNS} flexShrink={0} justifyContent="flex-end">
+              <Text tabular>
+                {prompt.requests}
+              </Text>
+            </Box>
+            <Box width={COST_COLUMNS} flexShrink={0} justifyContent="flex-end">
+              <Text tabular>
+                {prompt.dollars}
+              </Text>
+            </Box>
           </Box>
-          <Box flexGrow={1} minWidth={0}>
-            <Text wrap="truncate-end" dimColor={!prompt.isTyped}>
-              {prompt.text}
-            </Text>
-          </Box>
-          <Box width={REQUESTS_COLUMNS} flexShrink={0} justifyContent="flex-end">
-            <Text tabular>
-              {prompt.requests}
-            </Text>
-          </Box>
-          <Box width={COST_COLUMNS} flexShrink={0} justifyContent="flex-end">
-            <Text tabular>
-              {prompt.dollars}
-            </Text>
-          </Box>
-        </Box>
-      ))}
+        );
+      })}
     </Box>
   );
 };

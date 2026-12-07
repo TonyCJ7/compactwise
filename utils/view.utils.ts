@@ -5,7 +5,6 @@ import {
   ASKING_TEXT,
   AUTO_COMPACT_NOTICE,
   BAND_ACTIONS,
-  CACHE_DOT,
   CHECKED_MARK,
   CHECKING_TEXT,
   CHOSEN_MARK,
@@ -15,16 +14,20 @@ import {
   DETAILS_ACTIONS,
   DETAILS_ROW_LABELS,
   ESTIMATE_MARK,
+  IDLE_HOTKEY,
   IDLE_SETTING_LABEL,
   IDLE_SETTING_TEXT,
   LEVEL_COLORS,
+  LEVEL_DOT,
   LEVELS,
   MODE_ACTIONS_NAMES,
   MODE_BY_ACTION,
+  MODE_HOTKEYS,
   MODE_LABELS,
   MODE_SETTING_LABEL,
   NO_PROMPT_TEXT,
   NOT_CHOSEN_MARK,
+  QUIET_COLOR,
   SEND_AS_IS_LABEL,
   SURFACES,
   TERMINAL_LEVEL_COLORS,
@@ -47,17 +50,21 @@ import type {
   BandButton,
   BandQuestion,
   BandView,
+  CardText,
   DetailsRow,
   DetailsView,
   Level,
   LevelColors,
   Note,
+  PaneButton,
   PromptRow,
+  QuietText,
   SettingView,
   TrackingRow,
 } from "../types/view.types";
 import { isNearAutoCompact, isNearlyFull, largePromptSize, levelFor, readBudget } from "./budget.utils";
 import { cacheNotice, isNearExpiry, timeLeftMs } from "./cache.utils";
+import { readCostChart } from "./chart.utils";
 import {
   formatCompactions,
   formatDollars,
@@ -68,6 +75,7 @@ import {
   formatSignedDollars,
   formatTokens,
   percentOf,
+  requestsWordOf,
 } from "./format.utils";
 import { findPrice, readDollars, writeDollars } from "./price.utils";
 import { estimateError, netSavedDollars, typicalWaitMs } from "./tracking.utils";
@@ -214,12 +222,12 @@ const overspendOf = (budget: MayBeNull<Budget>, isCompacting: boolean): MayBeNul
   };
 };
 
-const buttonsOf = (
-  budget: MayBeNull<Budget>,
-  { isCompacting, checkStatus }: Snapshot,
-  isWorking: boolean,
-): BandButton[] => {
-  if (isCompacting || isWorking || checkStatus !== CHECK_STATUSES.IDLE || budget?.requestsLeft !== 0) {
+const canCompactNow = ({ isCompacting, checkStatus }: Snapshot, isWorking: boolean): boolean => {
+  return !isCompacting && !isWorking && checkStatus === CHECK_STATUSES.IDLE;
+};
+
+const buttonsOf = (budget: MayBeNull<Budget>, snapshot: Snapshot, isWorking: boolean): BandButton[] => {
+  if (!canCompactNow(snapshot, isWorking) || budget?.requestsLeft !== 0) {
     return [];
   }
 
@@ -227,6 +235,7 @@ const buttonsOf = (
     {
       action: BAND_ACTIONS.COMPACT_NOW,
       label: COMPACT_NOW_LABEL,
+      isMain: true,
     },
   ];
 };
@@ -246,10 +255,12 @@ const questionOf = ({ isQuestionShown, settings, checkStatus }: Snapshot): MayBe
         {
           action: BAND_ACTIONS.COMPACT_THEN_SEND,
           label: COMPACT_THEN_SEND_LABEL,
+          isMain: true,
         },
         {
           action: BAND_ACTIONS.SEND_AS_IS,
           label: SEND_AS_IS_LABEL,
+          isMain: false,
         },
       ],
     };
@@ -264,6 +275,7 @@ const questionOf = ({ isQuestionShown, settings, checkStatus }: Snapshot): MayBe
     buttons: MODE_ACTIONS_NAMES.map((action) => ({
       action,
       label: MODE_LABELS[MODE_BY_ACTION[action]],
+      isMain: false,
     })),
   };
 };
@@ -301,6 +313,16 @@ export const readBandView = (snapshot: Snapshot, isWorking: boolean): MayBeNull<
   };
 };
 
+const joinedOf = (parts: MayBeUndefined<string>[]): string => {
+  return parts.filter((part) => part !== undefined).join(" · ");
+};
+
+const rebuildTextOf = (rebuildCost: string, isCold: boolean): string => {
+  return isCold
+    ? `the next prompt rebuilds it for ${rebuildCost}`
+    : `rebuild if cold ${rebuildCost}`;
+};
+
 const cacheRowOf = (snapshot: Snapshot, price: MayBeUndefined<ModelPrice>): MayBeNull<DetailsRow> => {
   const { cache, now, isCacheMeasured, context } = snapshot;
   const status = cacheStatusOf(cache, now, isCacheMeasured);
@@ -311,28 +333,28 @@ const cacheRowOf = (snapshot: Snapshot, price: MayBeUndefined<ModelPrice>): MayB
 
   const timeLeft = timeLeftMs(cache, now);
   const isCold = isCacheCold(cache, timeLeft);
-  const parts: string[] = [];
-
-  if (isCold) {
-    parts.push("expired");
-  } else if (timeLeft === null) {
-    parts.push("warm");
-  } else {
-    parts.push(`warm, expires in ${markedIf(!isCacheMeasured, formatMinutes(timeLeft))}`);
-  }
-
-  if (price !== undefined) {
-    const rebuildCost = formatDollars(writeDollars(context.tokens, price, cache.lifetime));
-
-    parts.push(isCold
-      ? `the next prompt rebuilds it for ${rebuildCost}`
-      : `rebuild if cold ${rebuildCost}`);
-  }
+  const state = isCold
+    ? "expired"
+    : "warm";
+  const expiry = isCold || timeLeft === null
+    ? undefined
+    : `expires in ${markedIf(!isCacheMeasured, formatMinutes(timeLeft))}`;
+  const rebuild = price === undefined
+    ? undefined
+    : rebuildTextOf(formatDollars(writeDollars(context.tokens, price, cache.lifetime)), isCold);
+  const stateText = expiry === undefined
+    ? state
+    : `${state}, ${expiry}`;
 
   return {
     label: DETAILS_ROW_LABELS.CACHE,
-    text: `${CACHE_DOT} ${parts.join(" · ")}`,
+    text: `${LEVEL_DOT} ${joinedOf([stateText, rebuild])}`,
     level: status.level,
+    card: {
+      figure: state,
+      unit: "",
+      detail: joinedOf([expiry, rebuild]),
+    },
   };
 };
 
@@ -345,14 +367,52 @@ const nowRowOf = (
     return null;
   }
 
-  const perRequest = `${formatDollars(readDollars(tokens, price))} per request`;
+  const figure = formatDollars(readDollars(tokens, price));
+  const hasSaving = budget !== null && budget.extraPerRequestDollars > 0;
+  const saving = hasSaving
+    ? `→ ${formatDollars(budget.perRequestAfterDollars)} after a compact`
+    : "";
+  const perRequest = `${figure} per request`;
 
   return {
     label: DETAILS_ROW_LABELS.NOW,
-    text: budget === null || budget.extraPerRequestDollars <= 0
-      ? perRequest
-      : `${perRequest} → ${formatDollars(budget.perRequestAfterDollars)} after a compact`,
+    text: hasSaving
+      ? `${perRequest} ${saving}`
+      : perRequest,
     level: LEVELS.NOTE,
+    card: {
+      figure,
+      unit: "per request",
+      detail: saving,
+    },
+  };
+};
+
+const budgetCardOf = (
+  { requestsLeft, overspendDollars, compactCostDollars }: Budget,
+  costs: string,
+  carried: string,
+): CardText => {
+  if (overspendDollars > 0) {
+    return {
+      figure: formatDollars(overspendDollars),
+      unit: "overspent",
+      detail: costs,
+    };
+  }
+
+  if (requestsLeft === null) {
+    return {
+      figure: formatDollars(compactCostDollars),
+      unit: "a compact costs",
+      detail: carried,
+    };
+  }
+
+  return {
+    figure: String(requestsLeft),
+    unit: `${requestsWordOf(requestsLeft)} left`,
+    detail: costs,
   };
 };
 
@@ -364,6 +424,11 @@ const budgetRowOf = (band: BandView, budget: MayBeNull<Budget>, isCompacting: bo
       label: DETAILS_ROW_LABELS.BUDGET,
       text: lead.text,
       level: lead.level,
+      card: {
+        figure: COMPACTING_TEXT,
+        unit: "",
+        detail: "",
+      },
     };
   }
 
@@ -371,10 +436,9 @@ const budgetRowOf = (band: BandView, budget: MayBeNull<Budget>, isCompacting: bo
     return null;
   }
 
-  const costs = [
-    `a compact costs ${formatDollars(budget.compactCostDollars)}`,
-    `carried so far ${formatDollars(budget.carriedDollars)}`,
-  ].join(" · ");
+  const compactCost = `a compact costs ${formatDollars(budget.compactCostDollars)}`;
+  const carried = `carried so far ${formatDollars(budget.carriedDollars)}`;
+  const costs = [compactCost, carried].join(" · ");
 
   return {
     label: DETAILS_ROW_LABELS.BUDGET,
@@ -382,6 +446,7 @@ const budgetRowOf = (band: BandView, budget: MayBeNull<Budget>, isCompacting: bo
       ? costs
       : `${lead.text} · ${costs}`,
     level: band.level,
+    card: budgetCardOf(budget, costs, carried),
   };
 };
 
@@ -473,7 +538,9 @@ const modeSettingOf = ({ mode }: ModSettings): SettingView => {
       mark: MODE_BY_ACTION[action] === mode
         ? CHOSEN_MARK
         : NOT_CHOSEN_MARK,
+      hotkey: MODE_HOTKEYS[action],
     })),
+    chosen: MODE_ACTIONS_NAMES.find((action) => MODE_BY_ACTION[action] === mode) ?? null,
   };
 };
 
@@ -487,8 +554,32 @@ const idleSettingOf = ({ isIdleCompactOn }: ModSettings): SettingView => {
         mark: isIdleCompactOn
           ? CHECKED_MARK
           : UNCHECKED_MARK,
+        hotkey: IDLE_HOTKEY,
       },
     ],
+    chosen: isIdleCompactOn
+      ? DETAILS_ACTIONS.TOGGLE_IDLE
+      : null,
+  };
+};
+
+const contextCardOf = ({ tokens, window, isEstimated }: ContextReading): CardText => {
+  return {
+    figure: `${percentOf(tokens, window)}%`,
+    unit: "",
+    detail: `${markedIf(isEstimated, formatTokens(tokens))} of ${formatTokens(window)}`,
+  };
+};
+
+const compactButtonOf = (snapshot: Snapshot, band: BandView): MayBeNull<PaneButton> => {
+  if (!canCompactNow(snapshot, snapshot.isTurnRunning)) {
+    return null;
+  }
+
+  return {
+    action: DETAILS_ACTIONS.COMPACT_NOW,
+    label: COMPACT_NOW_LABEL,
+    isMain: band.buttons.length > 0,
   };
 };
 
@@ -496,6 +587,7 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
   const band = readBandView(snapshot, snapshot.isTurnRunning);
   const heading = headingOf(snapshot);
   const prompts = promptRowsOf(snapshot.promptLog);
+  const chart = readCostChart(snapshot.promptLog);
   const tracking = trackingRowsOf(snapshot.tracking);
   const settings = [modeSettingOf(snapshot.settings), idleSettingOf(snapshot.settings)];
 
@@ -503,6 +595,8 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
     return {
       heading,
       rows: [],
+      compact: null,
+      chart,
       prompts,
       tracking,
       settings,
@@ -519,6 +613,7 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
       text: band.figure,
       level: band.level,
       share: band.share,
+      card: contextCardOf(context),
     },
     nowRowOf(context.tokens, price, budget),
     budgetRowOf(band, budget, snapshot.isCompacting),
@@ -527,6 +622,8 @@ export const readDetailsView = (snapshot: Snapshot): DetailsView => {
   return {
     heading,
     rows: rows.filter((row) => row !== null),
+    compact: compactButtonOf(snapshot, band),
+    chart,
     prompts,
     tracking,
     settings,
@@ -543,4 +640,10 @@ export const rowGapOf = (surface: RenderSurface): MayBeUndefined<Space> => {
   return surface === SURFACES.TERMINAL
     ? undefined
     : ROW_GAP;
+};
+
+export const quietTextOf = (surface: RenderSurface): QuietText => {
+  return surface === SURFACES.TERMINAL
+    ? { dimColor: true }
+    : { color: QUIET_COLOR };
 };

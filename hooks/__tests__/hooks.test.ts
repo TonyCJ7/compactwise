@@ -4,8 +4,9 @@ import type { Engine } from "claude-code/testing";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { EMPTY_PARTS } from "../../constants/prompt.constants";
 import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY, SETTINGS_KEY } from "../../constants/store.constants";
+import { MODE_SETTING_LABEL, NOT_CHOSEN_OPTION } from "../../constants/view.constants";
 import { FAKE_SESSION, SUMMARY, fakeChat, keptTrackingOf, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
-import { modeTextsOf, mountDetails } from "../../utils/details.test.utils";
+import { mountDetails } from "../../utils/details.test.utils";
 import { toCompactedSizes, toKeptDollars, toPrompts } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
 import { partsDollars } from "../../utils/price.utils";
@@ -716,7 +717,7 @@ test("a store read of the settings that is refused gives the defaults", async ($
   const pane = await mountDetails($, "vscode");
 
   expect(chat.kept.settings).toBeUndefined();
-  expect(await modeTextsOf(pane)).toEqual(["( ) Off", "( ) Ask me each time", "( ) Compact automatically"]);
+  expect((await pane.find({ type: "Select", key: MODE_SETTING_LABEL }))?.props.value).toBe(NOT_CHOSEN_OPTION.value);
   expect(await pane.find({ type: "Button", text: "[ ] Compact 2 minutes before the cache expires" })).toBeDefined();
   await pane.unmount();
 });

@@ -1,10 +1,16 @@
-import type { On, SessionContextBreakdown, SessionContextUsage, SessionMessage } from "claude-code";
+import type {
+  On,
+  RenderSurface,
+  SessionContextBreakdown,
+  SessionContextUsage,
+  SessionMessage,
+} from "claude-code";
 import { mock } from "claude-code/testing";
 import type { Engine } from "claude-code/testing";
 
 import type { FakeChat } from "../types/chat.test.types";
-import type { Tracking } from "../types/state.types";
-import { toTracking } from "./kept.utils";
+import type { PromptRecord, Tracking } from "../types/state.types";
+import { toPrompts, toTracking } from "./kept.utils";
 
 export const FAKE_SESSION = {
   now: 1000,
@@ -196,8 +202,12 @@ export const recordToasts = (on: On): string[] => {
   return toasts;
 };
 
-export const startSession = async ($: Engine): Promise<void> => {
-  await $.session.start({ cwd: "/", surface: "terminal", isInteractive: true });
+export const startSession = async ($: Engine, surface: RenderSurface = "terminal"): Promise<void> => {
+  await $.session.start({ cwd: "/", surface, isInteractive: true });
+};
+
+export const keptPromptsOf = (chat: FakeChat): PromptRecord[] => {
+  return toPrompts(chat.kept.promptLog?.value);
 };
 
 export const keptTrackingOf = (chat: FakeChat): Tracking => {

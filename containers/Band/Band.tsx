@@ -1,10 +1,18 @@
 import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
 import { ActionButton } from "../../components/ActionButton";
-import { BudgetLine } from "../../components/BudgetLine";
 import { CacheStatus } from "../../components/CacheStatus";
 import { ContextBar } from "../../components/ContextBar";
-import { BAND_ACTIONS, DETAILS_LABEL, LEVELS } from "../../constants/view.constants";
+import { LevelText } from "../../components/LevelText";
+import {
+  ACCENT_COLOR,
+  BAND_ACTIONS,
+  BAND_COLUMN_GAP,
+  DETAILS_LABEL,
+  LEVELS,
+  QUIET_COLOR,
+  SURFACES,
+} from "../../constants/view.constants";
 import type { BandAction, BandView } from "../../types/view.types";
 import { levelColorsOf, rowGapOf } from "../../utils/view.utils";
 
@@ -15,24 +23,20 @@ type BandProps = {
   onAction: (action: BandAction) => void;
 };
 
-const PART_SEPARATOR = "│";
-
 export const Band = ({ elements, surface, view, onAction }: BandProps): RenderElement => {
   const { Box, Text } = elements;
   const colors = levelColorsOf(surface);
   const rowGap = rowGapOf(surface);
-  const separator = (
-    <Text dimColor>
-      {PART_SEPARATOR}
-    </Text>
-  );
-
-  return (
+  const isTerminal = surface === SURFACES.TERMINAL;
+  const questionColor = isTerminal
+    ? colors[LEVELS.NOTE]
+    : QUIET_COLOR;
+  const band = (
     <Box flexDirection="column" rowGap={rowGap}>
-      <Box flexWrap="wrap" columnGap={1} rowGap={rowGap}>
+      <Box flexWrap="wrap" columnGap={BAND_COLUMN_GAP} rowGap={rowGap}>
         {view.cache === null
           ? null
-          : [<CacheStatus elements={elements} colors={colors} note={view.cache} />, separator]}
+          : <CacheStatus elements={elements} surface={surface} colors={colors} note={view.cache} />}
         <ContextBar
           elements={elements}
           surface={surface}
@@ -43,16 +47,10 @@ export const Band = ({ elements, surface, view, onAction }: BandProps): RenderEl
         />
         {view.cost === null
           ? null
-          : [
-            separator,
-            <Text size="caption" tabular color={colors[view.cost.level]}>
-              {view.cost.text}
-            </Text>,
-          ]}
+          : <LevelText elements={elements} surface={surface} colors={colors} note={view.cost} />}
         {view.budget === null
           ? null
-          : [separator, <BudgetLine elements={elements} colors={colors} note={view.budget} />]}
-        {separator}
+          : <LevelText elements={elements} surface={surface} colors={colors} note={view.budget} />}
         <ActionButton
           elements={elements}
           surface={surface}
@@ -66,26 +64,25 @@ export const Band = ({ elements, surface, view, onAction }: BandProps): RenderEl
           <Box flexWrap="wrap" columnGap={1} rowGap={rowGap}>
             {view.overspend === null
               ? null
-              : <BudgetLine elements={elements} colors={colors} note={view.overspend} />}
+              : <LevelText elements={elements} surface={surface} colors={colors} note={view.overspend} />}
             {view.buttons.map((button) => (
               <ActionButton
                 elements={elements}
                 surface={surface}
                 label={button.label}
+                isMain={button.isMain}
                 onPress={() => onAction(button.action)}
               />
             ))}
           </Box>
         )}
       {view.notices.map((notice) => (
-        <Text size="caption" weight="bold" color={colors[notice.level]}>
-          {notice.text}
-        </Text>
+        <LevelText elements={elements} surface={surface} colors={colors} note={notice} isBold />
       ))}
       {view.question === null
         ? null
         : [
-          <Text size="caption" color={colors[LEVELS.NOTE]}>
+          <Text size="caption" color={questionColor}>
             {view.question.text}
           </Text>,
           view.question.buttons.length === 0
@@ -97,12 +94,23 @@ export const Band = ({ elements, surface, view, onAction }: BandProps): RenderEl
                     elements={elements}
                     surface={surface}
                     label={button.label}
+                    isMain={button.isMain}
                     onPress={() => onAction(button.action)}
                   />
                 ))}
               </Box>
             ),
         ]}
+    </Box>
+  );
+
+  if (!isTerminal) {
+    return band;
+  }
+
+  return (
+    <Box borderStyle="round" borderColor={ACCENT_COLOR} paddingX={1}>
+      {band}
     </Box>
   );
 };
