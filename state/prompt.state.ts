@@ -23,6 +23,10 @@ export async function startRunningTurn($: EngineInterface, text: string): Promis
   await update($, runningTurn, () => ({ ...EMPTY_TURN, text }));
 }
 
+export async function clearRunningTurn($: EngineInterface): Promise<void> {
+  await update($, runningTurn, () => EMPTY_TURN);
+}
+
 export async function addRequestToRunningTurn($: EngineInterface, parts: CostParts): Promise<void> {
   await update($, runningTurn, (kept) => {
     const turn = toTurn(kept);

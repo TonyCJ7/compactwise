@@ -3,12 +3,25 @@ import type { Engine } from "claude-code/testing";
 import type { ModelUsage, On } from "claude-code";
 
 import { MINUTE_MS } from "../../constants/cache.constants";
-import { COMPACT_INSTRUCTIONS, COMPACT_KINDS, COMPACT_STATUSES } from "../../constants/compact.constants";
+import {
+  COMPACT_INSTRUCTIONS,
+  COMPACT_KINDS,
+  COMPACT_STARTED_TEXT,
+  COMPACT_STATUSES,
+} from "../../constants/compact.constants";
 import { COMPACT_NOW_LABEL, COMPACTING_TEXT } from "../../constants/view.constants";
 import type { FakeChat } from "../../types/chat.test.types";
 import type { CompactOutcome, CompactStatus } from "../../types/compact.types";
 import { mountBand } from "../band.test.utils";
-import { FAKE_SESSION, fakeChat, keptTrackingOf, recordToasts, sendPrompt, startSession } from "../chat.test.utils";
+import {
+  FAKE_SESSION,
+  fakeChat,
+  keptTrackingOf,
+  recordLogs,
+  recordToasts,
+  sendPrompt,
+  startSession,
+} from "../chat.test.utils";
 import { compactToastOf, instructionsFor, isHeadlessRefusal } from "../compact.utils";
 import { toKeptDollars, toPrompts } from "../kept.utils";
 import { expectDollars } from "../money.test.utils";
@@ -112,6 +125,22 @@ test("a compact from \"Compact now\" that is done empties the log and sets carri
   expect(toasts).toEqual([]);
 });
 
+test("a compact that starts writes one line into the chat", async ($, on) => {
+  const chat = overspentChat();
+  const logs = recordLogs(on);
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "Rename the parser's entry point");
+
+  const band = await mountBand($, "terminal");
+
+  await band.press(COMPACT_NOW);
+  await band.unmount();
+
+  expect(logs).toEqual([COMPACT_STARTED_TEXT]);
+});
+
 test("a skipped compact changes nothing and says why", async ($, on) => {
   const chat: FakeChat = {
     ...overspentChat(),
@@ -191,6 +220,7 @@ test("while the compact runs the band reads \"Compacting…\" with no button, an
 test("a press while a turn runs fails with no engine call", async ($, on) => {
   const chat = overspentChat();
   const toasts = recordToasts(on);
+  const logs = recordLogs(on);
 
   fakeChat(on, chat);
   await startSession($);
@@ -203,6 +233,7 @@ test("a press while a turn runs fails with no engine call", async ($, on) => {
 
   expect(chat.compactInstructions).toBeUndefined();
   expect(toasts).toEqual(["Compact failed: Claude is still working."]);
+  expect(logs).toEqual([]);
 });
 
 test("a chat that starts while a compact was marked running clears the mark", async ($, on) => {

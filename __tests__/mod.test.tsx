@@ -90,7 +90,7 @@ test("a chat that restarts brings back its prompt list and its sizes, and counts
 
   const band = await mountBand($, "terminal");
 
-  expect(await band.find({ type: "Text", text: "28 requests left" })).toBeDefined();
+  expect(await band.find({ type: "Text", text: "next prompt budget ~28 requests · compact if more" })).toBeDefined();
   await band.unmount();
   await sendPrompt($, "four", "And the tests");
 
@@ -182,9 +182,9 @@ SURFACES.forEach((surface) => {
 
     if (surface === "terminal") {
       expect(images).toEqual([]);
-      expect(texts).toContain(" 1 ");
-      expect(texts).toContain(" 2 ");
-      expect(texts).not.toContain(" 3 ");
+      expect(texts).toContain(" 1");
+      expect(texts).toContain(" 2");
+      expect(texts).not.toContain(" 3");
     } else {
       expect(graphs).toHaveLength(1);
       expect(graphs[0]?.props.alt).toBe(chart === null ? "" : costChartAlt(chart));

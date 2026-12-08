@@ -101,6 +101,18 @@ export const COMPACT_NOW_LABEL = "Compact now";
 
 export const COMPACTING_TEXT = "Compacting…";
 
+export const NO_COMPACT_NEEDED_TEXT = "no compact needed yet";
+
+export const NOT_NEEDED_TEXT = "not needed yet";
+
+export const NEXT_PROMPT_LEAD = "next prompt: ";
+
+export const COMPACT_FIRST_TEXT = "compact first";
+
+export const NEXT_PROMPT_BUDGET_LEAD = "next prompt budget ~";
+
+export const COMPACT_IF_MORE_TEXT = "compact if more";
+
 export const COMPACT_THEN_SEND_LABEL = "Compact, then send";
 
 export const SEND_AS_IS_LABEL = "Send as it is";
@@ -160,6 +172,33 @@ export const CHECKED_MARK = "[x]";
 
 export const UNCHECKED_MARK = "[ ]";
 
+export const CHECKBOX_PX = 16;
+
+export const CHECKBOX_ON_COLOR = "#D56A47";
+
+export const CHECKBOX_OFF_COLOR = "#767676";
+
+export const CHECKBOX_OFF_COLOR_DARK = "#9A9A9A";
+
+export const CHECKBOX_ON_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\""
+  + ` width="${CHECKBOX_PX}" height="${CHECKBOX_PX}" viewBox="0 0 16 16">`
+  + `<rect x="0.5" y="0.5" width="15" height="15" rx="3.5" fill="${CHECKBOX_ON_COLOR}" stroke="${CHECKBOX_ON_COLOR}"/>`
+  + `<path d="M4 8.4l2.6 2.6L12 5.4" fill="none" stroke="#FFFFFF" stroke-width="1.8"`
+  + ` stroke-linecap="round" stroke-linejoin="round"/>`
+  + `</svg>`;
+
+export const CHECKBOX_OFF_SVG = "<svg xmlns=\"http://www.w3.org/2000/svg\""
+  + ` width="${CHECKBOX_PX}" height="${CHECKBOX_PX}" viewBox="0 0 16 16">`
+  + `<style>.b{stroke:${CHECKBOX_OFF_COLOR}}`
+  + `@media (prefers-color-scheme:dark){.b{stroke:${CHECKBOX_OFF_COLOR_DARK}}}</style>`
+  + `<rect class="b" x="0.75" y="0.75" width="14.5" height="14.5" rx="3.5" fill="none" stroke-width="1.5"/>`
+  + `</svg>`;
+
+export const CHECKBOX_ALTS = {
+  ON: "on",
+  OFF: "off",
+} as const;
+
 export const CHOSEN_MARK = "(•)";
 
 export const NOT_CHOSEN_MARK = "( )";
@@ -175,7 +214,17 @@ export const QUIET_COLOR = "inactive";
 
 export const ACCENT_COLOR = "claude";
 
-export const CARD_MIN_WIDTH = 20;
+export const CARD_BASE_COLUMNS = 20;
+
+export const CARD_PADDING_ROWS = 0.5;
+
+export const ROW_GAP = 0.5;
+
+export const TIGHT_ROW_GAP = 0.25;
+
+export const SECTION_GAP = 1;
+
+export const TERMINAL_SECTION_GAP = 2;
 
 export const BAND_COLUMN_GAP = 2;
 

@@ -99,8 +99,10 @@ test("an empty list stays empty", () => {
 
 test("with the text kept, a turn keeps the preview of what the person typed", () => {
   const selection = "<ide_selection>The user selected line 3 of made-up.ts</ide_selection>\n";
+  const browserBlock = "<browser_instruction>x</browser_instruction>";
 
   expect(runningTurnTextOf(`${selection}${TYPED_TURN.text}`, true)).toBe(TYPED_TURN.text);
+  expect(runningTurnTextOf(`${browserBlock}${TYPED_TURN.text}`, true)).toBe(TYPED_TURN.text);
   expect(runningTurnTextOf("a".repeat(70), true)).toBe("a".repeat(60));
   expect(runningTurnTextOf(TASK_NOTICE_TURN.text, true)).toBe(TASK_NOTICE_TURN.text.slice(0, 60));
 });

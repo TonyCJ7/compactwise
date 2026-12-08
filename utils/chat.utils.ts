@@ -1,4 +1,4 @@
-import type { EngineInterface, PluginOptions, SessionContextUsage, Timer } from "claude-code";
+import type { EngineInterface, PluginOptions, SessionContextUsage, SessionPromptCache, Timer } from "claude-code";
 
 import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY } from "../constants/store.constants";
 import { SETTLE_MS } from "../constants/view.constants";
@@ -70,6 +70,16 @@ export async function refreshEstimatedSize($: EngineInterface): Promise<void> {
   const usage = await $.session.usage(QUICK_BREAKDOWN);
 
   await writeSize($, usage.context);
+}
+
+export async function saveCacheReading(
+  $: EngineInterface,
+  promptCache: MayBeUndefined<SessionPromptCache>,
+): Promise<void> {
+  await setCache($, toCacheReading(promptCache));
+  await setCacheMeasured($, true);
+  await setNow($, await $.clock.now());
+  await armIdleTimer($);
 }
 
 export async function startChat($: EngineInterface, modOptions: ModOptions): Promise<void> {

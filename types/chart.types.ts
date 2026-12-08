@@ -30,9 +30,16 @@ export type CostChart = {
   total: string;
 };
 
+export type ChartBand = {
+  color: string;
+  edge: number;
+  height: number;
+};
+
 export type ChartCell = {
   text: string;
   color: MayBeNull<string>;
+  background: MayBeNull<string>;
 };
 
 export type ChartLine = {

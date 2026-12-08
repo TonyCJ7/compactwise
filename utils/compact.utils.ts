@@ -5,6 +5,7 @@ import {
   COMPACT_COMMAND,
   COMPACT_INSTRUCTIONS,
   COMPACT_KINDS,
+  COMPACT_STARTED_TEXT,
   COMPACT_STATUSES,
   COMPACT_TOAST_PREFIXES,
   HEADLESS_REFUSAL,
@@ -20,7 +21,7 @@ import {
 } from "../state/budget.state";
 import { readChatState, updateContext } from "../state/chat.state";
 import { changeTracking } from "../state/check.state";
-import { setPromptLog } from "../state/prompt.state";
+import { clearRunningTurn, setPromptLog } from "../state/prompt.state";
 import type { MayBeUndefined } from "../types/common.types";
 import type { CompactKind, CompactOutcome, CompactStatus } from "../types/compact.types";
 import type { Snapshot } from "../types/snapshot.types";
@@ -35,6 +36,14 @@ const SENTENCE_END = ".";
 
 export async function afterCompact($: EngineInterface, tokensAfter: MayBeUndefined<number>): Promise<void> {
   await setPromptLog($, []);
+
+  const { isTurnRunning } = await readChatState($);
+
+  // A compact inside a turn keeps the requests that turn has made, so its row still counts them.
+  if (!isTurnRunning) {
+    await clearRunningTurn($);
+  }
+
   await setAwaitingCompactedSize($, true);
   await setCarried($, 0);
   await updateContext($, { isEstimated: true });
@@ -158,6 +167,8 @@ export async function runModCompact(
   }
 
   try {
+    $.ui.log(COMPACT_STARTED_TEXT);
+
     const { cache } = await readChatState($);
 
     await setOwnCompactCacheExpiresAt($, savingExpiryOf(kind, cache, await $.clock.now()));

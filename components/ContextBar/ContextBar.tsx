@@ -16,6 +16,7 @@ import {
   TERMINAL_BAR_TRACK,
 } from "../../constants/view.constants";
 import type { Level, LevelColors } from "../../types/view.types";
+import { rowGapOf } from "../../utils/view.utils";
 
 type ContextBarProps = {
   elements: ElementTable;
@@ -71,7 +72,7 @@ export const ContextBar = ({
     const { Svg } = elements;
 
     return (
-      <Box flexWrap="wrap" columnGap={1} rowGap="xs" alignItems="center">
+      <Box flexWrap="wrap" columnGap={1} rowGap={rowGapOf(surface)} alignItems="center">
         <Box flexGrow={1} width={BAR_BASE_COLUMNS} overflow="hidden">
           <Svg source={barImage(share, level)} alt={`Context ${figure}`} height={BAR_HEIGHT_PX} />
         </Box>

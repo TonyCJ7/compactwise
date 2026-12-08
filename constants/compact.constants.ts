@@ -28,6 +28,8 @@ export const TURN_RUNNING_REASON = "Claude is still working";
 
 export const ALREADY_COMPACTING_REASON = "A compact is already running";
 
+export const COMPACT_STARTED_TEXT = "Compactwise is compacting this chat. This takes a minute or two.";
+
 export const COMPACT_TOAST_PREFIXES = {
   [COMPACT_STATUSES.SKIPPED]: "Compact was skipped: ",
   [COMPACT_STATUSES.FAILED]: "Compact failed: ",

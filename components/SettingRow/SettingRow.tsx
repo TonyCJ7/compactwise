@@ -1,6 +1,13 @@
 import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
-import { NOT_CHOSEN_OPTION, SURFACES } from "../../constants/view.constants";
+import {
+  CHECKBOX_ALTS,
+  CHECKBOX_OFF_SVG,
+  CHECKBOX_ON_SVG,
+  CHECKBOX_PX,
+  NOT_CHOSEN_OPTION,
+  SURFACES,
+} from "../../constants/view.constants";
 import type { MayBeNull } from "../../types/state.types";
 import type { DetailsAction, SettingOption } from "../../types/view.types";
 import { quietTextOf, rowGapOf } from "../../utils/view.utils";
@@ -44,6 +51,34 @@ export const SettingRow = ({
   };
   const isSwitch = options.length === 1;
   const optionOf = (option: SettingOption): RenderElement => {
+    if (!isTerminal && "Svg" in elements) {
+      const isOn = option.value === chosen;
+      const state = isOn
+        ? CHECKBOX_ALTS.ON
+        : CHECKBOX_ALTS.OFF;
+
+      return (
+        <Box flexWrap="nowrap" columnGap={1} alignItems="center">
+          <elements.Svg
+            source={isOn
+              ? CHECKBOX_ON_SVG
+              : CHECKBOX_OFF_SVG}
+            alt={`${label} is ${state}`}
+            width={CHECKBOX_PX}
+            height={CHECKBOX_PX}
+          />
+          <ActionButton
+            elements={elements}
+            surface={surface}
+            label={option.label}
+            id={option.value}
+            hasStartFocus={false}
+            onPress={() => onSelect(option.value)}
+          />
+        </Box>
+      );
+    }
+
     if (!isTerminal) {
       return (
         <ActionButton
@@ -86,7 +121,7 @@ export const SettingRow = ({
   };
 
   return (
-    <Box columnGap={1}>
+    <Box flexWrap="nowrap" columnGap={1}>
       <Box width={LABEL_COLUMNS} flexShrink={0}>
         <Text {...quietTextOf(surface)}>
           {label}

@@ -5,6 +5,7 @@ import type { On, RenderSurface } from "claude-code";
 import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../../constants/price.constants";
 import { COMPACT_INSTRUCTIONS, COMPACT_KINDS } from "../../../constants/compact.constants";
+import { EMPTY_TURN } from "../../../constants/prompt.constants";
 import {
   ACCENT_COLOR,
   COMPACT_NOW_LABEL,
@@ -15,6 +16,7 @@ import {
   LEVEL_COLORS,
   LEVELS,
   QUIET_COLOR,
+  ROW_GAP,
   SEND_AS_IS_LABEL,
   SETTLE_MS,
   TERMINAL_BAR_TRACK,
@@ -49,6 +51,12 @@ const startChat = async ($: Engine, surface: RenderSurface): Promise<void> => {
   await sendPrompt($, `on-${surface}`, "Rename the parser's entry point");
 };
 
+const KEPT_PROMPT = {
+  ...EMPTY_TURN,
+  text: "go",
+  requests: 1,
+};
+
 const resumedChat = (keptExpiresAt: number): FakeChat => ({
   ...chatAt(400000),
   now: RESUMED_AT,
@@ -58,6 +66,7 @@ const resumedChat = (keptExpiresAt: number): FakeChat => ({
       expiresAt: keptExpiresAt,
       isWarm: true,
     },
+    promptLog: [KEPT_PROMPT],
   },
 });
 
@@ -247,7 +256,7 @@ test("off the terminal the band's wrapping rows keep a small gap, and the termin
     if (surface === "terminal") {
       expect(boxes.filter((box) => box.props.rowGap !== undefined)).toEqual([]);
     } else {
-      expect(stacks.filter((box) => box.props.rowGap === undefined)).toEqual([]);
+      expect(stacks.filter((box) => box.props.rowGap !== ROW_GAP)).toEqual([]);
     }
 
     await band.unmount();
@@ -290,6 +299,76 @@ test("a resumed chat whose kept cache expired days ago shows it before the first
   );
   expect(await band.find({ type: "Text", text: notice })).toBeDefined();
   await band.unmount();
+});
+
+test("a chat closed right after a compact shows no cache and no expiry notice before the first request", async ($, on) => {
+  const chat = resumedChat(RESUMED_AT - 3 * DAY_MS);
+
+  chat.keptBefore.promptLog = [];
+  fakeChat(on, chat);
+  await resumeChat($);
+
+  const band = await mountBand($, "terminal");
+
+  expect(await band.find({ type: "Text", text: /cache|Cache/ })).toBeUndefined();
+  expect(await band.find({ type: "Text", text: /400K of 1M/ })).toBeDefined();
+  await band.unmount();
+});
+
+test("a compact in an open chat hides the cache until the next request, which shows it again", async ($, on) => {
+  const chat = chatAt(400000);
+
+  fakeChat(on, chat);
+  answerMeasure(on);
+  await startChat($, "terminal");
+  await measureCache($, chat, FAKE_SESSION.now + 42 * MINUTE_MS);
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+
+  const compacted = await mountBand($, "terminal");
+
+  expect(await compacted.find({ type: "Text", text: /cache|Cache/ })).toBeUndefined();
+  await compacted.unmount();
+
+  chat.promptCache = {
+    isWarm: true,
+    expiresAt: FAKE_SESSION.now + 60 * MINUTE_MS,
+    ttl: CACHE_LIFETIMES.ONE_HOUR,
+  };
+  await sendPrompt($, "after", "go on");
+
+  const next = await mountBand($, "terminal");
+
+  expect(await next.find({ type: "Text", text: /1h cache 60m/ })).toBeDefined();
+  await next.unmount();
+});
+
+test("on an expired cache the band draws no budget text, and keeps the expiry notice and \"Compact now\"", async (
+  $,
+  on,
+) => {
+  const chat = resumedChat(RESUMED_AT - 3 * DAY_MS);
+
+  chat.keptBefore.compactedSizes = COMPACTED_SIZES;
+  fakeChat(on, chat);
+
+  for (const surface of SURFACES) {
+    for (const [carriedDollars, hasCompactNow] of [
+      [0.6, false],
+      [1.65, true],
+      [2.52, true],
+    ] as const) {
+      chat.keptBefore.carriedDollars = carriedDollars;
+      await $.session.start({ cwd: "/", surface, isInteractive: true });
+
+      const band = await mountBand($, surface);
+      const compact = await band.find({ type: "Button", key: COMPACT_NOW_LABEL });
+
+      expect(await band.find({ type: "Text", text: /next prompt budget|next prompt:|overspent/ })).toBeUndefined();
+      expect(await band.find({ type: "Text", text: /Cache expired/ })).toBeDefined();
+      expect(compact !== undefined).toBe(hasCompactNow);
+      await band.unmount();
+    }
+  }
 });
 
 test("a kept cache time still ahead is marked until the engine measures the cache", async ($, on) => {
@@ -495,7 +574,7 @@ test("kept sizes of a wrong shape give no budget part", async ($, on) => {
   const band = await mountBand($, "terminal");
 
   expect(await band.find({ type: "Text", text: "400K of 1M · 40%" })).toBeDefined();
-  expect(await band.find({ type: "Text", text: /requests? left|overspent/ })).toBeUndefined();
+  expect(await band.find({ type: "Text", text: /next prompt|overspent/ })).toBeUndefined();
   await band.unmount();
 });
 
@@ -781,8 +860,8 @@ test("in the editor a calm, a near and a past budget line each have their dot, a
   fakeChat(on, chat);
 
   for (const [carriedDollars, text, level] of [
-    [0.6, "18 requests left", LEVELS.CALM],
-    [1.2, "8 requests left", LEVELS.NEAR],
+    [0.6, "next prompt budget ~18 requests · compact if more", LEVELS.CALM],
+    [1.2, "next prompt budget ~8 requests · compact if more", LEVELS.NEAR],
     [2.52, "overspent $0.84", LEVELS.PAST],
   ] as const) {
     chat.keptBefore.carriedDollars = carriedDollars;

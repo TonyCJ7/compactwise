@@ -15,6 +15,7 @@ import {
   CHART_LABEL_RISE,
   CHART_LEFT,
   CHART_MIN_AXIS_DOLLARS,
+  CHART_MIN_SEGMENT_HEIGHT,
   CHART_PERIOD_KEPT_PROMPTS,
   CHART_PERIOD_SINCE_COMPACT,
   CHART_SEGMENT_GAP,
@@ -29,6 +30,7 @@ import {
   COST_PART_COLORS,
   COST_PART_LABELS,
   COST_PARTS_NAMES,
+  TERMINAL_CHART_BLANK_CELL,
   TERMINAL_CHART_CELL_COLUMNS,
   TERMINAL_CHART_ROWS,
   UNSPLIT_COLOR,
@@ -36,6 +38,7 @@ import {
 } from "../constants/chart.constants";
 import { PROMPTS_KEPT } from "../constants/prompt.constants";
 import type {
+  ChartBand,
   ChartCell,
   ChartColumn,
   ChartLine,
@@ -189,17 +192,44 @@ const roundedTopPath = (left: number, top: number, width: number, height: number
   return `<path d="${path}" fill="${color}"/>`;
 };
 
+const largestSegmentOf = (column: ChartColumn): MayBeNull<ChartSegment> => {
+  let largest: MayBeNull<ChartSegment> = null;
+
+  for (const segment of column.segments) {
+    if (largest === null || segment.dollars > largest.dollars) {
+      largest = segment;
+    }
+  }
+
+  return largest;
+};
+
+const drawnSegmentsOf = (column: ChartColumn, scale: number): ChartSegment[] => {
+  const tallEnough = column.segments.filter((segment) => segment.dollars * scale >= CHART_MIN_SEGMENT_HEIGHT);
+
+  if (tallEnough.length > 0 || column.dollars <= 0) {
+    return tallEnough;
+  }
+
+  const largest = largestSegmentOf(column);
+
+  return largest === null
+    ? []
+    : [largest];
+};
+
 const columnShapes = (chart: CostChart, column: ChartColumn, index: number, scale: number): string[] => {
   const width = Math.min(CHART_BAR_MAX, slotWidthOf(chart) * CHART_BAR_SHARE);
   const left = centreOf(chart, index) - width / 2;
-  const lastIndex = column.segments.length - 1;
+  const segments = drawnSegmentsOf(column, scale);
+  const lastIndex = segments.length - 1;
   let below = 0;
 
-  return column.segments.map((segment, segmentIndex) => {
+  return segments.map((segment, segmentIndex) => {
     const bottom = CHART_BASELINE - below * scale;
     const fullHeight = segment.dollars * scale;
     const isTop = segmentIndex === lastIndex;
-    const gap = !isTop && fullHeight > CHART_GAP_MIN_HEIGHT
+    const gap = !isTop && fullHeight >= CHART_GAP_MIN_HEIGHT
       ? CHART_SEGMENT_GAP
       : 0;
     const height = Math.max(1, fullHeight - gap);
@@ -276,42 +306,101 @@ export const costChartSvg = (chart: CostChart): string => {
   ].join("");
 };
 
-const cellColorOf = (column: ChartColumn, middle: number): string => {
-  let top = 0;
+const bandsOf = (column: ChartColumn, rowBottom: number, rowDollars: number, filled: number): ChartBand[] => {
+  const bands: ChartBand[] = [];
+  const lastIndex = column.segments.length - 1;
+  let dollarsBelow = 0;
+  let lowerEdge = 0;
 
-  for (const segment of column.segments) {
-    top += segment.dollars;
+  column.segments.forEach((segment, index) => {
+    dollarsBelow += segment.dollars;
 
-    if (middle < top) {
-      return segmentColorOf(segment);
+    const reached = Math.round(((dollarsBelow - rowBottom) / rowDollars) * EIGHTHS);
+    const edge = index === lastIndex
+      ? filled
+      : Math.max(0, Math.min(filled, reached));
+
+    if (edge > lowerEdge) {
+      bands.push({
+        color: segmentColorOf(segment),
+        edge,
+        height: edge - lowerEdge,
+      });
+      lowerEdge = edge;
     }
-  }
+  });
 
-  const last = column.segments[column.segments.length - 1];
+  return bands;
+};
 
-  return last === undefined
-    ? UNSPLIT_COLOR
-    : segmentColorOf(last);
+// Of two bands of the same height the lower one wins, so a stable sort by height keeps it first.
+const tallestOf = (bands: ChartBand[]): ChartBand[] => {
+  return [...bands].sort((first, second) => second.height - first.height);
+};
+
+const blockTextOf = (eighths: number): string => {
+  return (CHART_BLOCKS[eighths - 1] ?? "").repeat(TERMINAL_CHART_CELL_COLUMNS);
 };
 
 const cellOf = (column: ChartColumn, rowBottom: number, rowDollars: number, isBottomRow: boolean): ChartCell => {
-  const filled = Math.round(((column.dollars - rowBottom) / rowDollars) * EIGHTHS);
-  const eighths = isBottomRow && column.dollars > 0
-    ? Math.max(1, Math.min(EIGHTHS, filled))
-    : Math.max(0, Math.min(EIGHTHS, filled));
+  const rounded = Math.round(((column.dollars - rowBottom) / rowDollars) * EIGHTHS);
+  const isForcedMinimum = isBottomRow && column.dollars > 0 && rounded < 1;
 
-  if (eighths === 0) {
+  if (isForcedMinimum) {
+    const largest = largestSegmentOf(column);
+
     return {
-      text: " ".repeat(TERMINAL_CHART_CELL_COLUMNS),
-      color: null,
+      text: blockTextOf(1),
+      color: largest === null
+        ? null
+        : segmentColorOf(largest),
+      background: null,
     };
   }
 
-  const middle = rowBottom + (eighths / EIGHTHS / 2) * rowDollars;
+  const filled = Math.max(0, Math.min(EIGHTHS, rounded));
+  const bands = filled === 0
+    ? []
+    : bandsOf(column, rowBottom, rowDollars, filled);
+  const [tallest, secondTallest] = tallestOf(bands);
+
+  if (tallest === undefined) {
+    return {
+      text: TERMINAL_CHART_BLANK_CELL,
+      color: null,
+      background: null,
+    };
+  }
+
+  if (filled < EIGHTHS) {
+    return {
+      text: blockTextOf(filled),
+      color: tallest.color,
+      background: null,
+    };
+  }
+
+  // A full cell is a background, not "█": a font's block can be smaller than the cell and cut the bar in squares.
+  if (secondTallest === undefined) {
+    return {
+      text: TERMINAL_CHART_BLANK_CELL,
+      color: null,
+      background: tallest.color,
+    };
+  }
+
+  const isTallestLower = tallest.edge < secondTallest.edge;
+  const lower = isTallestLower
+    ? tallest
+    : secondTallest;
+  const upper = isTallestLower
+    ? secondTallest
+    : tallest;
 
   return {
-    text: (CHART_BLOCKS[eighths - 1] ?? "").repeat(TERMINAL_CHART_CELL_COLUMNS),
-    color: cellColorOf(column, middle),
+    text: blockTextOf(lower.edge),
+    color: lower.color,
+    background: upper.color,
   };
 };
 
@@ -346,6 +435,7 @@ export const costChartLines = (chart: CostChart): ChartLine[] => {
     cells: chart.columns.map((column) => ({
       text: String(column.serial).padStart(TERMINAL_CHART_CELL_COLUMNS),
       color: null,
+      background: null,
     })),
   };
 

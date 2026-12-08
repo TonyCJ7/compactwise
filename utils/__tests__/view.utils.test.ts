@@ -3,6 +3,7 @@ import { expect, test } from "claude-code/testing";
 import { DAY_MS, LIFETIME_MS, MINUTE_MS } from "../../constants/cache.constants";
 import { CACHE_LIFETIMES } from "../../constants/price.constants";
 import { CHECK_STATUSES, EMPTY_TRACKING } from "../../constants/check.constants";
+import { EMPTY_TURN } from "../../constants/prompt.constants";
 import { AUTO_COMPACT_MODES } from "../../constants/store.constants";
 import {
   BAND_ACTIONS,
@@ -10,7 +11,11 @@ import {
   COMPACTING_TEXT,
   DETAILS_ACTIONS,
   LEVELS,
+  NO_COMPACT_NEEDED_TEXT,
   NO_PROMPT_TEXT,
+  NOT_NEEDED_TEXT,
+  ROW_GAP,
+  TIGHT_ROW_GAP,
 } from "../../constants/view.constants";
 import type { Snapshot } from "../../types/snapshot.types";
 import type { DetailsAction } from "../../types/view.types";
@@ -27,7 +32,7 @@ import type {
 } from "../../types/state.types";
 import { readCostChart } from "../chart.utils";
 import { snapshotAt } from "../snapshot.test.utils";
-import { readBandView, readDetailsView } from "../view.utils";
+import { readBandView, readDetailsView, rowGapOf, tightRowGapOf } from "../view.utils";
 
 const NOW = 5000000000;
 const WINDOW = 1000000;
@@ -52,9 +57,15 @@ const COMPACT_NOW_BUTTON = {
   isMain: true,
 };
 
+const AFTER_ONE_REQUEST = {
+  ...EMPTY_TURN,
+  requests: 1,
+};
+
 const chatAt = (tokens: number, change: Partial<Snapshot> = {}): Snapshot => {
   return snapshotAt(tokens, {
     now: NOW,
+    runningTurn: AFTER_ONE_REQUEST,
     ...change,
   });
 };
@@ -319,17 +330,17 @@ test("the budget part counts the requests left, green above the large prompt siz
 
   expect(calm?.budget).toEqual({
     level: LEVELS.CALM,
-    text: "18 requests left",
+    text: "next prompt budget ~18 requests · compact if more",
   });
   expect(calm?.level).toBe(LEVELS.CALM);
   expect(calm?.overspend).toBeNull();
   expect(calm?.buttons).toEqual([]);
   expect(near?.budget).toEqual({
     level: LEVELS.NEAR,
-    text: "18 requests left",
+    text: "next prompt budget ~18 requests · compact if more",
   });
   expect(near?.level).toBe(LEVELS.NEAR);
-  expect(lastRequest?.budget?.text).toBe("1 request left");
+  expect(lastRequest?.budget?.text).toBe("next prompt budget ~1 request · compact if more");
 });
 
 test("an overspent chat is red, with the overspend and \"Compact now\" on the second row", () => {
@@ -374,9 +385,27 @@ test("there is no budget part without a budget, or when the chat is no bigger th
 
   expect(readBandView(chatAt(LARGE_CONTEXT), false)?.budget).toBeNull();
   expect(readBandView(budgetChatAt(LARGE_CONTEXT, { model: "made-up-model" }), false)?.budget).toBeNull();
-  expect(readBandView(budgetChatAt(100000), false)?.budget).toBeNull();
+  expect(readBandView(budgetChatAt(100000), false)?.budget).toEqual({
+    level: LEVELS.NOTE,
+    text: NO_COMPACT_NEEDED_TEXT,
+  });
   expect(readBandView(budgetChatAt(50000, { carriedDollars: 2.52 }), false)?.overspend).toBeNull();
-  expect(readBandView(budgetChatAt(LARGE_CONTEXT, { cache: cold }), false)?.budget?.text).toBe("28 requests left");
+  expect(readBandView(budgetChatAt(LARGE_CONTEXT, { cache: cold }), false)?.budget).toBeNull();
+});
+
+test("a small chat says no compact is needed yet, and a chat with no measure says nothing", () => {
+  const small = budgetChatAt(100000);
+
+  expect(readBandView(small, false)?.budget).toEqual({
+    level: LEVELS.NOTE,
+    text: NO_COMPACT_NEEDED_TEXT,
+  });
+  expect(readBandView(chatAt(100000), false)?.budget).toBeNull();
+  expect(readDetailsView(chatAt(100000)).rows.find((row) => row.label === "Budget")).toBeUndefined();
+  expect(readBandView(budgetChatAt(100001), false)?.budget?.text)
+    .toMatch(/^next prompt budget ~\d+ requests? · compact if more$/);
+  expect(readBandView(budgetChatAt(LARGE_CONTEXT), false)?.budget?.text)
+    .toBe("next prompt budget ~28 requests · compact if more");
 });
 
 test("near auto-compact with requests left the note says how many requests auto-compact comes early", () => {
@@ -445,17 +474,146 @@ test("with auto-compact on a full context is red from the budget only", () => {
   ]);
 });
 
-test("a budget above $0 that pays for less than one request reads \"0 requests left\" in red with the button", () => {
+test("a budget above $0 under one request reads \"next prompt: compact first\" in red with the button", () => {
   const view = readBandView(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.65 }), false);
 
   expect(view?.level).toBe(LEVELS.PAST);
   expect(view?.budget).toEqual({
     level: LEVELS.PAST,
-    text: "0 requests left",
+    text: "next prompt: compact first",
   });
   expect(view?.overspend).toBeNull();
   expect(JSON.stringify(view)).not.toContain("overspent");
   expect(view?.buttons).toEqual([COMPACT_NOW_BUTTON]);
+});
+
+const WARM_CACHE_AT_ZERO: CacheReading = {
+  lifetime: CACHE_LIFETIMES.ONE_HOUR,
+  expiresAt: NOW,
+  isWarm: true,
+};
+const COLD_CACHE_WITHOUT_EXPIRY: CacheReading = {
+  lifetime: CACHE_LIFETIMES.ONE_HOUR,
+  expiresAt: null,
+  isWarm: false,
+};
+
+test("an expired cache hides the budget texts", () => {
+  const expired = cacheEndingIn(-MINUTE_MS);
+  const budgetOf = (change: Partial<Snapshot>) => readBandView(budgetChatAt(LARGE_CONTEXT, change), false)?.budget;
+  const count = {
+    level: LEVELS.CALM,
+    text: "next prompt budget ~28 requests · compact if more",
+  };
+
+  for (const carriedDollars of [0.6, 1.65, 2.52]) {
+    const view = readBandView(budgetChatAt(LARGE_CONTEXT, {
+      cache: expired,
+      carriedDollars,
+    }), false);
+
+    expect(view?.budget).toBeNull();
+    expect(view?.overspend).toBeNull();
+    expect(view?.cache?.text).toBe("1h cache expired");
+  }
+
+  expect(readBandView(budgetChatAt(100000, { cache: expired }), false)?.budget).toBeNull();
+  expect(readBandView(budgetChatAt(LARGE_CONTEXT, {
+    cache: expired,
+    carriedDollars: 1.65,
+  }), false)?.buttons).toEqual([COMPACT_NOW_BUTTON]);
+  expect(readBandView(budgetChatAt(LARGE_CONTEXT, {
+    cache: expired,
+    carriedDollars: 2.52,
+  }), false)?.level).toBe(LEVELS.PAST);
+  expect(budgetOf({ cache: WARM_CACHE_AT_ZERO })).toBeNull();
+  expect(budgetOf({ cache: cacheEndingIn(1) })).toEqual(count);
+  expect(budgetOf({ cache: null })).toEqual(count);
+  expect(budgetOf({ cache: COLD_CACHE_WITHOUT_EXPIRY })).toBeNull();
+  expect(budgetOf({
+    cache: expired,
+    isCompacting: true,
+  })).toEqual({
+    level: LEVELS.NOTE,
+    text: COMPACTING_TEXT,
+  });
+  expect(readDetailsView(budgetChatAt(LARGE_CONTEXT, {
+    cache: expired,
+    carriedDollars: 0.6,
+  })).rows.map((row) => row.label)).toEqual(["Cache", "Context", "Now"]);
+});
+
+test("an expired cache leaves the auto-compact note out, with its count of requests", () => {
+  const note = "Auto-compact is close. It runs 18 requests before a compact pays off.";
+  const notesOf = (change: Partial<Snapshot>): string[] => {
+    return textsOf(budgetChatAt(880000, {
+      context: contextWith(880000, AUTO_COMPACT_AT_967K),
+      compactedSizes: {
+        contextTokens: 500000,
+        writtenTokens: 75000,
+      },
+      carriedDollars: 0.37,
+      ...change,
+    })).filter((text) => text.startsWith("Auto-compact"));
+  };
+
+  expect(notesOf({ cache: cacheEndingIn(-MINUTE_MS) })).toEqual([]);
+  expect(notesOf({ cache: WARM_CACHE_AT_ZERO })).toEqual([]);
+  expect(notesOf({ cache: COLD_CACHE_WITHOUT_EXPIRY })).toEqual([]);
+  expect(notesOf({
+    cache: cacheEndingIn(-MINUTE_MS),
+    isCompacting: true,
+  })).toEqual([]);
+  expect(notesOf({ cache: cacheEndingIn(1) })).toEqual([note]);
+  expect(notesOf({ cache: null })).toEqual([note]);
+});
+
+test("with no request since the last compact or clear, no cache figure is shown and the budget is", () => {
+  const afterReset = {
+    carriedDollars: 0.6,
+    promptLog: [],
+    runningTurn: EMPTY_TURN,
+  };
+  const bandOf = (change: Partial<Snapshot>) => readBandView(budgetChatAt(LARGE_CONTEXT, {
+    ...afterReset,
+    ...change,
+  }), false);
+  const cacheNotesOf = (change: Partial<Snapshot>): string[] => {
+    return (bandOf(change)?.notices ?? [])
+      .map((notice) => notice.text)
+      .filter((text) => text.startsWith("Cache"));
+  };
+  const keptPrompt = {
+    ...EMPTY_TURN,
+    text: "go",
+    requests: 1,
+  };
+
+  for (const cache of [cacheEndingIn(-3 * DAY_MS), cacheEndingIn(5 * MINUTE_MS), cacheEndingIn(42 * MINUTE_MS)]) {
+    expect(bandOf({ cache })?.cache).toBeNull();
+    expect(cacheNotesOf({ cache })).toEqual([]);
+    expect(readDetailsView(budgetChatAt(LARGE_CONTEXT, {
+      ...afterReset,
+      cache,
+    })).rows.map((row) => row.label)).toEqual(["Context", "Now", "Budget"]);
+  }
+
+  expect(bandOf({ cache: cacheEndingIn(-3 * DAY_MS) })?.budget).toEqual({
+    level: LEVELS.CALM,
+    text: "next prompt budget ~18 requests · compact if more",
+  });
+  expect(bandOf({
+    cache: cacheEndingIn(-3 * DAY_MS),
+    promptLog: [keptPrompt],
+  })?.cache?.text).toBe("1h cache expired");
+  expect(cacheNotesOf({
+    cache: cacheEndingIn(-3 * DAY_MS),
+    promptLog: [keptPrompt],
+  })).toEqual([`Cache expired 3 days ago: ${REBUILD}.`]);
+  expect(bandOf({
+    cache: cacheEndingIn(42 * MINUTE_MS),
+    runningTurn: keptPrompt,
+  })?.cache?.text).toBe("1h cache 42m");
 });
 
 test("the details view gives the heading and the four rows with the test figures", () => {
@@ -499,12 +657,13 @@ test("the details view gives the heading and the four rows with the test figures
     },
     {
       label: "Budget",
-      text: "18 requests left · a compact costs $1.68 · carried so far $0.60",
+      text: "next prompt budget ~18 requests · compact if more · at 400K, less as the chat grows · "
+        + "a compact costs $1.68 · carried so far $0.60",
       level: LEVELS.CALM,
       card: {
-        figure: "18",
-        unit: "requests left",
-        detail: "a compact costs $1.68 · carried so far $0.60",
+        figure: "~18",
+        unit: "requests for your next prompt · compact if more",
+        detail: "at 400K, less as the chat grows · a compact costs $1.68 · carried so far $0.60",
       },
     },
   ]);
@@ -525,11 +684,11 @@ test("the Budget row starts with the band's own budget text and takes the band's
   });
   expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.65 }))).toEqual({
     label: "Budget",
-    text: "0 requests left · a compact costs $1.68 · carried so far $1.65",
+    text: "next prompt: compact first · a compact costs $1.68 · carried so far $1.65",
     level: LEVELS.PAST,
     card: {
       figure: "0",
-      unit: "requests left",
+      unit: "requests for your next prompt · compact first",
       detail: "a compact costs $1.68 · carried so far $1.65",
     },
   });
@@ -537,9 +696,16 @@ test("the Budget row starts with the band's own budget text and takes the band's
     carriedDollars: 0.6,
     recentRequestCounts: LARGE_PROMPT_SIZE_20,
   }))?.level).toBe(LEVELS.NEAR);
-  expect(budgetRowOf(budgetChatAt(100000, { carriedDollars: 0.6 }))?.text).toBe(
-    "a compact costs $1.62 · carried so far $0.60",
-  );
+  expect(budgetRowOf(budgetChatAt(100000, { carriedDollars: 0.6 }))).toEqual({
+    label: "Budget",
+    text: `${NO_COMPACT_NEEDED_TEXT} · the count starts near 100K`,
+    level: LEVELS.CALM,
+    card: {
+      figure: NOT_NEEDED_TEXT,
+      unit: "",
+      detail: "the count starts near 100K",
+    },
+  });
   expect(budgetRowOf(budgetChatAt(LARGE_CONTEXT, {
     carriedDollars: 2.52,
     isCompacting: true,
@@ -1031,16 +1197,22 @@ test("the Now card has no detail when a compact would not lower the price", () =
 
 test("the Budget card in each state, with the plural rule of formatRequests", () => {
   const costs = "a compact costs $1.68 · carried so far";
+  const sizeNote = "at 400K, less as the chat grows";
 
   expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.62 }), "Budget")).toEqual({
-    figure: "1",
-    unit: "request left",
-    detail: `${costs} $1.62`,
+    figure: "~1",
+    unit: "request for your next prompt · compact if more",
+    detail: `${sizeNote} · ${costs} $1.62`,
   });
   expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 0.6 }), "Budget")).toEqual({
-    figure: "18",
-    unit: "requests left",
-    detail: `${costs} $0.60`,
+    figure: "~18",
+    unit: "requests for your next prompt · compact if more",
+    detail: `${sizeNote} · ${costs} $0.60`,
+  });
+  expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 1.65 }), "Budget")).toEqual({
+    figure: "0",
+    unit: "requests for your next prompt · compact first",
+    detail: `${costs} $1.65`,
   });
   expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 2.52 }), "Budget")).toEqual({
     figure: "$0.84",
@@ -1048,9 +1220,9 @@ test("the Budget card in each state, with the plural rule of formatRequests", ()
     detail: `${costs} $2.52`,
   });
   expect(cardOf(budgetChatAt(100000, { carriedDollars: 0.6 }), "Budget")).toEqual({
-    figure: "$1.62",
-    unit: "a compact costs",
-    detail: "carried so far $0.60",
+    figure: NOT_NEEDED_TEXT,
+    unit: "",
+    detail: "the count starts near 100K",
   });
   expect(cardOf(budgetChatAt(LARGE_CONTEXT, { carriedDollars: 2.52, isCompacting: true }), "Budget")).toEqual({
     figure: "Compacting…",
@@ -1061,17 +1233,23 @@ test("the Budget card in each state, with the plural rule of formatRequests", ()
 
 const compactButtonOf = (change: Partial<Snapshot>) => readDetailsView(budgetChatAt(LARGE_CONTEXT, change)).compact;
 
-test("the pane offers the compact with no key, and marks it the main action only when the budget is used up", () => {
-  expect(compactButtonOf({ carriedDollars: 0.6 })).toEqual({
+test("the pane offers the compact with no key and no main flag, with requests left and with the budget used up", () => {
+  const button = {
     action: DETAILS_ACTIONS.COMPACT_NOW,
     label: "Compact now",
-    isMain: false,
-  });
-  expect(compactButtonOf({ carriedDollars: 1.65 })).toEqual({
-    action: DETAILS_ACTIONS.COMPACT_NOW,
-    label: "Compact now",
-    isMain: true,
-  });
+  };
+
+  expect(compactButtonOf({ carriedDollars: 0.6 })).toEqual(button);
+  expect(compactButtonOf({ carriedDollars: 1.65 })).toEqual(button);
+});
+
+test("off the terminal wrapped rows keep a gap and a tight gap in rows, and the terminal has none", () => {
+  expect(rowGapOf("vscode")).toBe(ROW_GAP);
+  expect(tightRowGapOf("vscode")).toBe(TIGHT_ROW_GAP);
+  expect(typeof rowGapOf("desktop")).toBe("number");
+  expect(typeof tightRowGapOf("desktop")).toBe("number");
+  expect(rowGapOf("terminal")).toBeUndefined();
+  expect(tightRowGapOf("terminal")).toBeUndefined();
 });
 
 test("the pane offers no compact while a turn or a compact runs, or while the check is not idle", () => {

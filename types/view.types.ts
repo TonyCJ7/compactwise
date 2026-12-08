@@ -86,7 +86,6 @@ export type DetailsAction = MapToUnion<typeof DETAILS_ACTIONS>;
 export type PaneButton = {
   action: DetailsAction;
   label: string;
-  isMain: boolean;
 };
 
 export type SettingOption = {

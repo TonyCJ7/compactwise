@@ -1,9 +1,7 @@
 import type { On } from "claude-code";
 
-import { readChatState, setCache, setCacheMeasured, setNow, updateContext } from "../state/chat.state";
-import { toCacheReading } from "../utils/cache.utils";
-import { refreshAutoCompact } from "../utils/chat.utils";
-import { armIdleTimer } from "../utils/idle.utils";
+import { readChatState, updateContext } from "../state/chat.state";
+import { refreshAutoCompact, saveCacheReading } from "../utils/chat.utils";
 
 export function onSessionMeasure(on: On): void {
   on("session.measure", async ($, e, next) => {
@@ -25,10 +23,7 @@ export function onSessionMeasure(on: On): void {
     }
 
     if (e.changed.includes("promptCache")) {
-      await setCache($, toCacheReading(e.promptCache));
-      await setCacheMeasured($, true);
-      await setNow($, await $.clock.now());
-      await armIdleTimer($);
+      await saveCacheReading($, e.promptCache);
     }
 
     return next(e);

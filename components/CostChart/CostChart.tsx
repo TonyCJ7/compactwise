@@ -1,7 +1,7 @@
 import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
 import { CHART_HEADING, CHART_LEGEND_MARK } from "../../constants/chart.constants";
-import { SURFACES } from "../../constants/view.constants";
+import { CARD_PADDING_ROWS, SURFACES } from "../../constants/view.constants";
 import type { CostChart as CostChartView } from "../../types/chart.types";
 import { costChartAlt, costChartLines, costChartSvg } from "../../utils/chart.utils";
 import { quietTextOf, rowGapOf } from "../../utils/view.utils";
@@ -19,28 +19,26 @@ export const CostChart = ({ elements, surface, chart }: CostChartProps): RenderE
   const quiet = quietTextOf(surface);
   const rowGap = rowGapOf(surface);
   const isImage = surface !== SURFACES.TERMINAL && "Svg" in elements;
-  const heading = (
-    <Box flexWrap="wrap" columnGap={1}>
-      <Text weight="bold">
-        {CHART_HEADING}
-      </Text>
-      <Text {...quiet}>
-        {`${chart.period} · ${chart.total}`}
-      </Text>
-    </Box>
-  );
+  const headingParts = [
+    <Text weight="bold">
+      {CHART_HEADING}
+    </Text>,
+    <Text {...quiet}>
+      {`${chart.period} · ${chart.total}`}
+    </Text>,
+  ];
   const graph = isImage
     ? <elements.Svg source={costChartSvg(chart)} alt={costChartAlt(chart)} />
     : (
       <Box flexDirection="column">
         {costChartLines(chart).map((line) => (
-          <Box>
+          <Box flexWrap="nowrap" columnGap={1}>
             <Text {...quiet}>
-              {`${line.tick} `}
+              {line.tick}
             </Text>
             {line.cells.map((cell) => (
-              <Text color={cell.color ?? undefined}>
-                {`${cell.text} `}
+              <Text color={cell.color ?? undefined} backgroundColor={cell.background ?? undefined}>
+                {cell.text}
               </Text>
             ))}
           </Box>
@@ -72,7 +70,9 @@ export const CostChart = ({ elements, surface, chart }: CostChartProps): RenderE
   if (!isImage) {
     return (
       <Box flexDirection="column">
-        {heading}
+        <Box flexWrap="wrap" columnGap={1}>
+          {headingParts}
+        </Box>
         {graph}
         {legend}
       </Box>
@@ -80,12 +80,12 @@ export const CostChart = ({ elements, surface, chart }: CostChartProps): RenderE
   }
 
   return (
-    <Box flexDirection="column" rowGap={rowGap}>
-      {heading}
-      <Box flexDirection="column" rowGap={rowGap} borderStyle="round" paddingX={1}>
-        {graph}
-        {legend}
+    <Box flexDirection="column" rowGap={rowGap} borderStyle="round" paddingX={1} paddingY={CARD_PADDING_ROWS}>
+      <Box flexWrap="wrap" justifyContent="space-between" columnGap={1}>
+        {headingParts}
       </Box>
+      {graph}
+      {legend}
     </Box>
   );
 };

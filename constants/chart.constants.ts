@@ -60,7 +60,9 @@ export const CHART_BAR_MAX = 24;
 
 export const CHART_SEGMENT_GAP = 2;
 
-export const CHART_GAP_MIN_HEIGHT = 3;
+export const CHART_GAP_MIN_HEIGHT = 8;
+
+export const CHART_MIN_SEGMENT_HEIGHT = 0.5;
 
 export const CHART_CORNER = 3;
 
@@ -83,6 +85,8 @@ export const CHART_SERIAL_DROP = 14;
 export const TERMINAL_CHART_ROWS = 6;
 
 export const TERMINAL_CHART_CELL_COLUMNS = 2;
+
+export const TERMINAL_CHART_BLANK_CELL = " ".repeat(TERMINAL_CHART_CELL_COLUMNS);
 
 export const CHART_BLOCKS = "▁▂▃▄▅▆▇█";
 

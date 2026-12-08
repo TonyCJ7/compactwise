@@ -37,6 +37,27 @@ test("the typed text keeps a block with no closing tag and a block after the typ
   expect(typedTextOf(SELECTION_BLOCK)).toBe("");
 });
 
+test("the typed text loses every leading block whose name has an underscore", () => {
+  const browserBlock = "<browser_instruction>Look at the open tab.</browser_instruction>";
+
+  expect(typedTextOf(`${browserBlock}${TYPED}`)).toBe(TYPED);
+  expect(typedTextOf(`<a_b>x</a_b>${TYPED}`)).toBe(TYPED);
+  expect(typedTextOf(`${browserBlock}${SELECTION_BLOCK}${TYPED}`)).toBe(TYPED);
+  expect(typedTextOf(` ${browserBlock}\n  <a_b>x</a_b>\n${TYPED}`)).toBe(TYPED);
+  expect(typedTextOf(browserBlock)).toBe("");
+});
+
+test("the typed text keeps a leading block whose name has no underscore, or one that is not closed", () => {
+  const notice = "<task-notification>The build in the background finished.</task-notification>";
+  const unclosed = `<browser_instruction>Look at the open tab.${TYPED}`;
+  const blockAfter = `${TYPED} <browser_instruction>x</browser_instruction>`;
+
+  expect(typedTextOf(notice)).toBe(notice);
+  expect(typedTextOf(`<div>x</div>${TYPED}`)).toBe(`<div>x</div>${TYPED}`);
+  expect(typedTextOf(unclosed)).toBe(unclosed);
+  expect(typedTextOf(blockAfter)).toBe(blockAfter);
+});
+
 test("tokens are shown short", () => {
   expect(formatTokens(400000)).toBe("400K");
   expect(formatTokens(1000000)).toBe("1M");

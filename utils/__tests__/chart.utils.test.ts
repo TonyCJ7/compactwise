@@ -2,8 +2,10 @@ import { expect, test } from "claude-code/testing";
 
 import {
   CHART_PERIOD_KEPT_PROMPTS,
+  CHART_BASELINE,
   CHART_PERIOD_SINCE_COMPACT,
   CHART_STYLE,
+  CHART_TOP,
   COST_PART_COLORS,
   COST_PART_LABELS,
   COST_PARTS,
@@ -12,10 +14,11 @@ import {
 } from "../../constants/chart.constants";
 import { EMPTY_PARTS, PROMPTS_KEPT } from "../../constants/prompt.constants";
 import type { ChartCell, CostChart, CostPartName } from "../../types/chart.types";
-import type { PromptRecord } from "../../types/state.types";
+import type { CostParts, PromptRecord } from "../../types/state.types";
 import { HIGHEST_SAMPLE_PROMPT, partsOf, promptOf, SAMPLE_PROMPTS, SAMPLE_RECT } from "../chart.test.utils";
 import { axisDollarsOf, costChartAlt, costChartLines, costChartSvg, readCostChart } from "../chart.utils";
 import { expectDollars } from "../money.test.utils";
+import { partsDollars } from "../price.utils";
 
 const cacheReadPromptOf = (dollars: number): PromptRecord => {
   return promptOf("read the notes", 1, dollars, partsOf(dollars, 0, 0, 0));
@@ -39,17 +42,46 @@ const cellOf = (text: string, part: CostPartName): ChartCell => {
   return {
     text,
     color: COST_PART_COLORS[part],
+    background: null,
   };
+};
+
+const fullCellOf = (part: CostPartName): ChartCell => {
+  return {
+    text: "  ",
+    color: null,
+    background: COST_PART_COLORS[part],
+  };
+};
+
+const twoPartCellOf = (text: string, lower: CostPartName, upper: CostPartName): ChartCell => {
+  return {
+    text,
+    color: COST_PART_COLORS[lower],
+    background: COST_PART_COLORS[upper],
+  };
+};
+
+const dollarsOfUnits = (units: number): number => {
+  return units / (CHART_BASELINE - CHART_TOP);
+};
+
+const imageBesideOneDollar = (parts: CostParts): string => {
+  const dollars = partsDollars(parts);
+
+  return costChartSvg(chartOf([cacheReadPromptOf(1), promptOf("a small prompt", 1, dollars, parts)]));
 };
 
 const SAMPLE_LABEL = "<text x=\"252.9\" y=\"26.1\" text-anchor=\"middle\" font-size=\"10\" font-weight=\"600\" "
   + "class=\"i\">$1.32</text>";
 const SERIAL_TEXT = /<text [^>]*font-size="10" class="i">\d+<\/text>/g;
-const FULL = "██";
 const EMPTY_CELL: ChartCell = {
   text: "  ",
   color: null,
+  background: null,
 };
+const ONE_PIXEL_TOP = "<path d=\"M312.5 142.0V142.0A1.0 1.0 0 0 1 313.5 141.0H335.5A1.0 1.0 0 0 1 336.5 142.0"
+  + "V142.0Z\" fill=\"#D56A47\"/>";
 
 test("the axis is the smallest step times a power of ten that is not below the highest column", () => {
   expectDollars(axisDollarsOf(1.32), 1.5);
@@ -232,8 +264,36 @@ test("above twelve columns every second serial is written, counted back from the
 test("a column of one segment under 1 pixel is drawn 1 high", () => {
   const image = costChartSvg(chartOf([HIGHEST_SAMPLE_PROMPT, cacheReadPromptOf(0.001)]));
 
-  expect(image).toContain("<path d=\"M312.5 142.0V142.0A1.0 1.0 0 0 1 313.5 141.0H335.5A1.0 1.0 0 0 1 336.5 142.0"
-    + "V142.0Z\" fill=\"#D56A47\"/>");
+  expect(image).toContain(ONE_PIXEL_TOP);
+});
+
+test("a column of small parts is drawn as a solid stack, with the round top on the last piece drawn", () => {
+  const image = imageBesideOneDollar(partsOf(
+    dollarsOfUnits(6),
+    dollarsOfUnits(3.2),
+    dollarsOfUnits(3.8),
+    dollarsOfUnits(0.05),
+  ));
+
+  expect(image).toContain("<rect x=\"312.5\" y=\"136.0\" width=\"24.0\" height=\"6.0\" fill=\"#D56A47\"/>");
+  expect(image).toContain("<rect x=\"312.5\" y=\"132.8\" width=\"24.0\" height=\"3.2\" fill=\"#4A90D9\"/>");
+  expect(image).toMatch(/<path d="M312\.5 132\.8V[^"]* 129\.0H[^"]*" fill="#A58526"\/>/);
+  expect(image).not.toContain(COST_PART_COLORS[COST_PARTS.INPUT]);
+});
+
+test("a piece under another loses the gap from 8 units up and keeps it below", () => {
+  const eight = imageBesideOneDollar(partsOf(dollarsOfUnits(8), 0, dollarsOfUnits(4), 0));
+  const underEight = imageBesideOneDollar(partsOf(dollarsOfUnits(7.9), 0, dollarsOfUnits(4), 0));
+
+  expect(eight).toContain("<rect x=\"312.5\" y=\"136.0\" width=\"24.0\" height=\"6.0\" fill=\"#D56A47\"/>");
+  expect(underEight).toContain("<rect x=\"312.5\" y=\"134.1\" width=\"24.0\" height=\"7.9\" fill=\"#D56A47\"/>");
+});
+
+test("a column whose parts are all too small to draw shows its largest part alone", () => {
+  const image = imageBesideOneDollar(partsOf(dollarsOfUnits(0.3), 0, dollarsOfUnits(0.2), 0));
+
+  expect(image).toContain(ONE_PIXEL_TOP);
+  expect(image).not.toContain(COST_PART_COLORS[COST_PARTS.OUTPUT]);
 });
 
 test("the terminal lines of the sample prompts have the two ticks and the serials", () => {
@@ -243,21 +303,22 @@ test("the terminal lines of the sample prompts have the two ticks and the serial
   expect(lines[6]?.cells).toEqual([" 1", " 2", " 3", " 4", " 5", " 6", " 7", " 8"].map((text) => ({
     text,
     color: null,
+    background: null,
   })));
 });
 
-test("each terminal cell takes the colour of the part at the middle of its filled piece", () => {
+test("a full cell where two parts meet draws the lower in the glyph and the upper behind it", () => {
   const lines = costChartLines(chartOf(SAMPLE_PROMPTS));
   const prompt5 = lines.slice(0, 6).map((line) => line.cells[4]);
   const prompt7 = lines.slice(0, 6).map((line) => line.cells[6]);
 
   expect(prompt5).toEqual([
     cellOf("▂▂", COST_PARTS.OUTPUT),
-    cellOf(FULL, COST_PARTS.OUTPUT),
-    cellOf(FULL, COST_PARTS.CACHE_WRITE),
-    cellOf(FULL, COST_PARTS.CACHE_READ),
-    cellOf(FULL, COST_PARTS.CACHE_READ),
-    cellOf(FULL, COST_PARTS.CACHE_READ),
+    twoPartCellOf("▁▁", COST_PARTS.CACHE_WRITE, COST_PARTS.OUTPUT),
+    twoPartCellOf("▄▄", COST_PARTS.CACHE_READ, COST_PARTS.CACHE_WRITE),
+    fullCellOf(COST_PARTS.CACHE_READ),
+    fullCellOf(COST_PARTS.CACHE_READ),
+    fullCellOf(COST_PARTS.CACHE_READ),
   ]);
   expect(prompt7).toEqual([
     EMPTY_CELL,
@@ -269,14 +330,34 @@ test("each terminal cell takes the colour of the part at the middle of its fille
   ]);
 });
 
+test("a full cell of one part is two spaces on the part's colour, and a cell one eighth short is a glyph", () => {
+  const eighth = 1.5 / 6 / 8;
+  const lines = costChartLines(chartOf([HIGHEST_SAMPLE_PROMPT, cacheReadPromptOf(15 * eighth)]));
+
+  expect(lines[5]?.cells[1]).toEqual(fullCellOf(COST_PARTS.CACHE_READ));
+  expect(lines[4]?.cells[1]).toEqual(cellOf("▇▇", COST_PARTS.CACHE_READ));
+});
+
+test("of three parts in a full cell the two tallest are drawn, the lower one winning a tie", () => {
+  const eighth = 1.5 / 6 / 8;
+  const parts = partsOf(2 * eighth, 2 * eighth, 4 * eighth, 0);
+  const lines = costChartLines(chartOf([HIGHEST_SAMPLE_PROMPT, promptOf("three parts", 1, 8 * eighth, parts)]));
+
+  expect(lines[5]?.cells[1]).toEqual(twoPartCellOf("▂▂", COST_PARTS.CACHE_READ, COST_PARTS.OUTPUT));
+});
+
 test("a tiny prompt next to a large one still draws one eighth in the bottom row", () => {
   const lines = costChartLines(chartOf([HIGHEST_SAMPLE_PROMPT, cacheReadPromptOf(0.001)]));
 
-  expect(lines[5]?.cells[1]).toEqual({
-    text: "▁▁",
-    color: COST_PART_COLORS[COST_PARTS.CACHE_READ],
-  });
+  expect(lines[5]?.cells[1]).toEqual(cellOf("▁▁", COST_PARTS.CACHE_READ));
   expect(lines[4]?.cells[1]).toEqual(EMPTY_CELL);
+});
+
+test("a tiny column of four parts takes the colour of its largest part in the bottom row", () => {
+  const tiny = promptOf("a tiny prompt", 1, 0.01, partsOf(0.008, 0.0005, 0.001, 0.0005));
+  const lines = costChartLines(chartOf([HIGHEST_SAMPLE_PROMPT, tiny]));
+
+  expect(lines[5]?.cells[1]).toEqual(cellOf("▁▁", COST_PARTS.CACHE_READ));
 });
 
 test("the sentence names the total, the highest prompt and the shares", () => {

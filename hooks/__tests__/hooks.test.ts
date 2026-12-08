@@ -7,10 +7,11 @@ import { RECENT_COMPACTED_SIZES_KEY, RECENT_REQUEST_COUNTS_KEY, SETTINGS_KEY } f
 import { MODE_SETTING_LABEL, NOT_CHOSEN_OPTION } from "../../constants/view.constants";
 import { FAKE_SESSION, SUMMARY, fakeChat, keptTrackingOf, sendPrompt, sendRequest } from "../../utils/chat.test.utils";
 import { mountDetails } from "../../utils/details.test.utils";
-import { toCompactedSizes, toKeptDollars, toPrompts } from "../../utils/kept.utils";
+import { toCompactedSizes, toKeptCache, toKeptDollars, toPrompts, toTurn } from "../../utils/kept.utils";
 import { expectDollars } from "../../utils/money.test.utils";
 import { partsDollars } from "../../utils/price.utils";
 import type { FakeChat } from "../../types/chat.test.types";
+import type { MayBeUndefined } from "../../types/common.types";
 import type { CheckRecord, PromptRecord, Tracking } from "../../types/state.types";
 
 const MODEL = "claude-fable-5-2";
@@ -77,7 +78,7 @@ test("two prompts give two rows with their request counts and dollars, kept with
   expect(prompts.map((prompt) => prompt.requests)).toEqual([2, 1]);
   expectDollars(prompts[0]?.dollars ?? Number.NaN, 2 * READ_AT_LARGE_CONTEXT);
   expectDollars(prompts[1]?.dollars ?? Number.NaN, READ_AT_LARGE_CONTEXT);
-  expect(keysWrittenWithLasts(chat)).toEqual(["carriedDollars", "promptLog"]);
+  expect(keysWrittenWithLasts(chat)).toEqual(["cache", "carriedDollars", "promptLog"]);
 });
 
 test("a turn of two requests keeps the sums of their cost parts, which add up to its dollars", async ($, on) => {
@@ -237,11 +238,33 @@ test("a compaction empties the log, and only the next request measures the compa
   expect(keptTexts(chat)).toEqual(["Carry on", "And the tests"]);
   expectDollars(keptPrompts(chat)[0]?.dollars ?? Number.NaN, 0.005 + 1.2);
   expect(keysWrittenWithLasts(chat)).toEqual([
+    "cache",
     "carriedDollars",
     "compactedSizes",
     "isAwaitingCompactedSize",
     "promptLog",
   ]);
+});
+
+test("a compaction between turns clears the running turn, and one inside a turn keeps its requests", async ($, on) => {
+  const chat = largeChat();
+  const runningRequests = (): number => toTurn(chat.kept.runningTurn?.value).requests;
+
+  fakeChat(on, chat);
+  await startSession($);
+  await sendPrompt($, "one", "go", 2);
+
+  expect(runningRequests()).toBe(2);
+
+  await $.session.compact({ trigger: "manual", messages: SUMMARY });
+
+  expect(runningRequests()).toBe(0);
+
+  await $.turn.start({ turnId: "two", text: "go on" });
+  await sendRequest($, "two", 0);
+  await $.session.compact({ trigger: "auto", messages: SUMMARY });
+
+  expect(runningRequests()).toBe(1);
 });
 
 test("a precompute, a skipped compaction and a subagent's compaction leave the log and the sizes", async ($, on) => {
@@ -371,6 +394,40 @@ test("every write of the cache reading is kept with the chat", async ($, on) => 
     },
     hasLasts: true,
   });
+});
+
+test("each request of the main chat reads the cache again before the turn ends, and a subagent's does not", async (
+  $,
+  on,
+) => {
+  const chat = largeChat();
+  const reading = {
+    isWarm: true,
+    expiresAt: 5000000000,
+    ttl: CACHE_LIFETIMES.ONE_HOUR,
+  };
+  const cacheExpiry = (): MayBeUndefined<number> => toKeptCache(chat.kept.cache?.value)?.expiresAt ?? undefined;
+
+  chat.promptCache = reading;
+  fakeChat(on, chat);
+  await startSession($);
+  await $.turn.start({ turnId: "one", text: "go" });
+
+  chat.promptCache = {
+    ...reading,
+    expiresAt: reading.expiresAt + 180000,
+  };
+  await sendRequest($, "one", 0);
+
+  expect(cacheExpiry()).toBe(reading.expiresAt + 180000);
+
+  chat.promptCache = {
+    ...reading,
+    expiresAt: reading.expiresAt + 240000,
+  };
+  await sendRequest($, "one", 1, "agent-1");
+
+  expect(cacheExpiry()).toBe(reading.expiresAt + 180000);
 });
 
 test("each request adds what it cost above a compacted chat to carried, kept with the chat", async ($, on) => {
@@ -718,7 +775,7 @@ test("a store read of the settings that is refused gives the defaults", async ($
 
   expect(chat.kept.settings).toBeUndefined();
   expect((await pane.find({ type: "Select", key: MODE_SETTING_LABEL }))?.props.value).toBe(NOT_CHOSEN_OPTION.value);
-  expect(await pane.find({ type: "Button", text: "[ ] Compact 2 minutes before the cache expires" })).toBeDefined();
+  expect(await pane.find({ type: "Button", text: "Compact 2 minutes before the cache expires" })).toBeDefined();
   await pane.unmount();
 });
 

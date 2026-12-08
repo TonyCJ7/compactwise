@@ -1,7 +1,8 @@
 import { AGE_IN_DAYS_FROM_MS, DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from "../constants/cache.constants";
 import { PROMPT_PREVIEW_CHARACTERS, SMALLEST_SHOWN_DOLLARS } from "../constants/view.constants";
 
-const LEADING_EDITOR_BLOCKS = /^(?:\s*<(ide_selection|ide_opened_file)>[\s\S]*?<\/\1>)+/;
+// Every block a host puts before the typed text has an underscore; the engine's own turns have a hyphen and stay.
+const LEADING_HOST_BLOCKS = /^(?:\s*<([a-z]+(?:_[a-z]+)+)>[\s\S]*?<\/\1>)+/;
 const TOKEN_FORMAT = new Intl.NumberFormat("en", {
   notation: "compact",
   maximumSignificantDigits: 3,
@@ -11,7 +12,7 @@ const CHARACTER_SEGMENTER = new Intl.Segmenter("en", {
 });
 
 export const typedTextOf = (text: string): string => {
-  return text.replace(LEADING_EDITOR_BLOCKS, "").trim();
+  return text.replace(LEADING_HOST_BLOCKS, "").trim();
 };
 
 export const formatTokens = (tokens: number): string => {

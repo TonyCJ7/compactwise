@@ -202,6 +202,18 @@ export const recordToasts = (on: On): string[] => {
   return toasts;
 };
 
+export const recordLogs = (on: On): string[] => {
+  const logs: string[] = [];
+
+  on("ui.log", (_, e) => {
+    logs.push(e.text);
+
+    return { value: undefined };
+  });
+
+  return logs;
+};
+
 export const startSession = async ($: Engine, surface: RenderSurface = "terminal"): Promise<void> => {
   await $.session.start({ cwd: "/", surface, isInteractive: true });
 };

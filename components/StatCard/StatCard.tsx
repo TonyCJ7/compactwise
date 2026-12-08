@@ -1,8 +1,8 @@
 import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
-import { CARD_MIN_WIDTH } from "../../constants/view.constants";
+import { CARD_BASE_COLUMNS, CARD_PADDING_ROWS } from "../../constants/view.constants";
 import type { DetailsRow, LevelColors } from "../../types/view.types";
-import { quietTextOf } from "../../utils/view.utils";
+import { quietTextOf, tightRowGapOf } from "../../utils/view.utils";
 import { ContextBar } from "../ContextBar";
 import { LevelText } from "../LevelText";
 
@@ -19,7 +19,15 @@ export const StatCard = ({ elements, surface, colors, row }: StatCardProps): Ren
   const { figure, unit, detail } = row.card;
 
   return (
-    <Box flexDirection="column" borderStyle="round" paddingX={1} flexGrow={1} minWidth={CARD_MIN_WIDTH}>
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      paddingX={1}
+      paddingY={CARD_PADDING_ROWS}
+      rowGap={tightRowGapOf(surface)}
+      flexGrow={1}
+      width={CARD_BASE_COLUMNS}
+    >
       <Text {...quiet}>
         {row.label}
       </Text>

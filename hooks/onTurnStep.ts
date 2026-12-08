@@ -14,6 +14,7 @@ import { changeTracking } from "../state/check.state";
 import { addRequestToRunningTurn } from "../state/prompt.state";
 import { extraDollarsAt } from "../utils/budget.utils";
 import { lifetimeOf } from "../utils/cache.utils";
+import { saveCacheReading } from "../utils/chat.utils";
 import { findPrice, promptTokensOf, readDollars, usageParts, writeDollars } from "../utils/price.utils";
 import { readSnapshot } from "../utils/snapshot.utils";
 import { pushRecent } from "../utils/store.utils";
@@ -43,6 +44,10 @@ export function onTurnStep(on: On): void {
     });
     await setModel($, usage.model);
     await addRequestToRunningTurn($, parts);
+
+    // `session.measure` brings a new reading only after the turn; each request moves the expiry.
+    await saveCacheReading($, (await $.session.usage()).promptCache);
+
     await setPrecomputedSinceRequest($, false);
 
     if (isAwaitingCompactedSize) {

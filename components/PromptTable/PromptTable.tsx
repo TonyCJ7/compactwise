@@ -2,7 +2,7 @@ import type { ElementTable, RenderElement, RenderSurface } from "claude-code";
 
 import { NO_PROMPTS_TEXT, PROMPTS_HEADING } from "../../constants/view.constants";
 import type { PromptRow } from "../../types/view.types";
-import { quietTextOf } from "../../utils/view.utils";
+import { quietTextOf, tightRowGapOf } from "../../utils/view.utils";
 
 type PromptTableProps = {
   elements: ElementTable;
@@ -27,8 +27,8 @@ export const PromptTable = ({ elements, surface, prompts }: PromptTableProps): R
   }
 
   return (
-    <Box flexDirection="column">
-      <Box columnGap={2}>
+    <Box flexDirection="column" rowGap={tightRowGapOf(surface)}>
+      <Box flexWrap="nowrap" columnGap={2}>
         <Box flexGrow={1} minWidth={0}>
           <Text weight="bold">
             {PROMPTS_HEADING}
@@ -51,7 +51,7 @@ export const PromptTable = ({ elements, surface, prompts }: PromptTableProps): R
           : quiet;
 
         return (
-          <Box columnGap={2}>
+          <Box flexWrap="nowrap" columnGap={2}>
             <Box width={SERIAL_COLUMNS} flexShrink={0} justifyContent="flex-end">
               <Text tabular {...quiet}>
                 {prompt.serial}
