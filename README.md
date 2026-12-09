@@ -30,6 +30,16 @@ compacting an idle chat are both off until you turn them on.
 
 Compactwise is a mod for Claude Code and is still in development.
 
+<p>
+  <img src="assets/demo/compactwise-extension.gif"
+    alt="The Compactwise band and details pane in the editor, for an expired cache, a warm chat and an overspent chat">
+</p>
+
+<p>
+  <img src="assets/demo/compactwise-terminal.gif"
+    alt="The Compactwise band and details pane in the terminal, for an expired cache and an overspent chat">
+</p>
+
 > [!IMPORTANT]
 > **Compactwise stores the first words of your prompts.**
 >
@@ -89,7 +99,7 @@ built and tested on Claude Code 2.1.337.
 
 ## What the band shows
 
-The band is one row above the prompt:
+The band sits above the prompt. In the terminal it looks like this:
 
 ```
 ╭────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
@@ -105,9 +115,10 @@ The band is one row above the prompt:
 | Budget | `next prompt budget ~18 requests · compact if more` | How many requests your next prompt can make before carrying the chat's old messages has cost as much as a compact. If your prompt needs more, compacting first is cheaper. Hidden while the cache is expired. |
 | Details | `[ Details ]` | Opens the details pane. |
 
-The sample shows the terminal, where the band has a rounded border. In the editor the band sits in the editor's own
-frame, the bar is a picture, and "Details" is a button. On the terminal, text takes the colour of its level. In the
-editor, text keeps the normal text colour and a dot in the level's colour sits in front of it.
+The sample shows the terminal, where the band has a rounded border. A warning, or the "Compact now" button, adds a
+second row. In the editor the band sits in the editor's own frame and takes two or three rows, the bar is a picture,
+and "Details" is a button. On the terminal, text takes the colour of its level. In the editor, text keeps the normal
+text colour and a dot in the level's colour sits in front of it.
 
 ### How the budget is worked out
 
@@ -140,7 +151,8 @@ the button. The button is hidden while Claude is working.
 Pressing it compacts the chat and asks the summary to keep the details of the work in progress. While the compact runs,
 the budget reads "Compacting…". If the compact is skipped or fails, a short message says why, for example "Compact
 failed: Claude is still working." When a compact starts, the chat also gets one line: "Compactwise is compacting this
-chat. This takes a minute or two."
+chat. This takes a minute or two." When the compact is done, a second line follows it: "The compact above was done by
+the Compactwise plugin."
 
 ### Estimates
 

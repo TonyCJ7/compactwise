@@ -3,6 +3,7 @@ import type { EngineInterface, SessionCompacted, SessionCompactResult } from "cl
 import {
   ALREADY_COMPACTING_REASON,
   COMPACT_COMMAND,
+  COMPACT_FINISHED_TEXT,
   COMPACT_INSTRUCTIONS,
   COMPACT_KINDS,
   COMPACT_STARTED_TEXT,
@@ -20,7 +21,7 @@ import {
   setOwnCompactCacheExpiresAt,
 } from "../state/budget.state";
 import { readChatState, updateContext } from "../state/chat.state";
-import { changeTracking } from "../state/check.state";
+import { changeTracking, readCheckState } from "../state/check.state";
 import { clearRunningTurn, setPromptLog } from "../state/prompt.state";
 import type { MayBeUndefined } from "../types/common.types";
 import type { CompactKind, CompactOutcome, CompactStatus } from "../types/compact.types";
@@ -151,6 +152,12 @@ export async function runCompact($: EngineInterface, instructions: string): Prom
   };
 }
 
+async function compactionCountOf($: EngineInterface): Promise<number> {
+  const { tracking } = await readCheckState($);
+
+  return tracking.compactionCount;
+}
+
 export async function runModCompact(
   $: EngineInterface,
   kind: CompactKind,
@@ -173,7 +180,15 @@ export async function runModCompact(
 
     await setOwnCompactCacheExpiresAt($, savingExpiryOf(kind, cache, await $.clock.now()));
 
-    return await runCompact($, instructionsFor(kind, nextPrompt));
+    const countBefore = await compactionCountOf($);
+    const outcome = await runCompact($, instructionsFor(kind, nextPrompt));
+
+    // The /compact fallback reports done whenever the command returns; only a counted compact shows it compacted.
+    if (await compactionCountOf($) > countBefore) {
+      $.ui.log(COMPACT_FINISHED_TEXT);
+    }
+
+    return outcome;
   } finally {
     await clearCompacting($);
   }

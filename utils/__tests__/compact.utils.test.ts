@@ -4,6 +4,7 @@ import type { ModelUsage, On } from "claude-code";
 
 import { MINUTE_MS } from "../../constants/cache.constants";
 import {
+  COMPACT_FINISHED_TEXT,
   COMPACT_INSTRUCTIONS,
   COMPACT_KINDS,
   COMPACT_STARTED_TEXT,
@@ -125,7 +126,7 @@ test("a compact from \"Compact now\" that is done empties the log and sets carri
   expect(toasts).toEqual([]);
 });
 
-test("a compact that starts writes one line into the chat", async ($, on) => {
+test("a compact that is done writes one line into the chat before it and one after it", async ($, on) => {
   const chat = overspentChat();
   const logs = recordLogs(on);
 
@@ -138,7 +139,7 @@ test("a compact that starts writes one line into the chat", async ($, on) => {
   await band.press(COMPACT_NOW);
   await band.unmount();
 
-  expect(logs).toEqual([COMPACT_STARTED_TEXT]);
+  expect(logs).toEqual([COMPACT_STARTED_TEXT, COMPACT_FINISHED_TEXT]);
 });
 
 test("a skipped compact changes nothing and says why", async ($, on) => {
@@ -147,6 +148,7 @@ test("a skipped compact changes nothing and says why", async ($, on) => {
     isCompactSkipped: true,
   };
   const toasts = recordToasts(on);
+  const logs = recordLogs(on);
 
   fakeChat(on, chat);
   await startSession($);
@@ -164,6 +166,7 @@ test("a skipped compact changes nothing and says why", async ($, on) => {
   expectDollars(toKeptDollars(chat.kept.carriedDollars?.value), OVERSPENT_DOLLARS + 0.06);
   expect(chat.kept.isAwaitingCompactedSize).toBeUndefined();
   expect(toasts).toEqual(["Compact was skipped: made-up reason."]);
+  expect(logs).toEqual([COMPACT_STARTED_TEXT]);
 });
 
 test("a compact the kit rejects fails with the error's text and no fall back to the command", async ($, on) => {
